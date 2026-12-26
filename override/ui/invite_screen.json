@@ -1,0 +1,11 @@
+{
+ "namespace": "invite",
+ "grey_borderless_locked@invite.black_border": {
+  "texture": "textures/ui/disabledButtonNoBorder",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ }
+}

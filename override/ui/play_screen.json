@@ -1,0 +1,30 @@
+{
+ "namespace": "play",
+ "tab_front": {
+  "type": "image",
+  "texture": "textures/ui/TabTopFront",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "tab_front_middle": {
+  "type": "image",
+  "texture": "textures/ui/TabTopFront",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "tab_back": {
+  "type": "image",
+  "texture": "textures/ui/TabTopBack",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ }
+}

@@ -1,0 +1,167 @@
+{
+ "namespace": "common_buttons",
+ "new_ui_button_panel": {
+  "type": "panel",
+  "$button_alpha|default": 1,
+  "layer": 1,
+  "$button_size_override|default": [
+   "100%",
+   "100%"
+  ],
+  "size": "$button_size_override",
+  "$content_alpha|default": 1,
+  "$button_image|default": "common_buttons.button_image",
+  "$button_image_visible|default": true,
+  "$button_image_size|default": [
+   "100% - 2px",
+   "100% - 2px"
+  ],
+  "$image_anchor|default": "center",
+  "$image_offset|default": [
+   0,
+   0
+  ],
+  "$border_visible|default": true,
+  "$border_alpha|default": 1,
+  "$button_anchor_to|default": "center",
+  "$button_anchor_from|default": "center",
+  "anchor_to": "$button_anchor_to",
+  "anchor_from": "$button_anchor_from",
+  "$button_image_fill|default": false,
+  "$button_image_color|default": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "controls": [
+   {
+    "$button_image@$button_image": {
+     "ignored": "(not $button_image_visible)",
+     "size": "$button_image_size",
+     "offset": "$image_offset",
+     "anchor_from": "$image_anchor",
+     "anchor_to": "$image_anchor",
+     "layer": 1,
+     "fill": "$button_image_fill",
+     "color": "$button_image_color"
+    }
+   },
+   {
+    "button_content": {
+     "type": "panel",
+     "$button_content_size|default": [
+      "100% - 6px",
+      "100% - 6px"
+     ],
+     "size": "$button_content_size",
+     "controls": [
+      {
+       "$button_type_panel@$button_type_panel": {
+        "layer": 3
+       }
+      }
+     ]
+    }
+   },
+   {
+    "border@common_buttons.focus_border": {
+     "color": "$border_color",
+     "layer": "$border_layer",
+     "alpha": "$border_alpha",
+     "ignored": "(not $border_visible)"
+    }
+   },
+   {
+    "gv_rule": {
+     "type": "custom",
+     "renderer": "gradient_renderer",
+     "color1": [
+      0.78,
+      0.64,
+      0.36,
+      0.95
+     ],
+     "color2": [
+      0.78,
+      0.64,
+      0.36,
+      0.95
+     ],
+     "size": [
+      "100% - 4px",
+      1
+     ],
+     "anchor_from": "bottom_middle",
+     "anchor_to": "bottom_middle",
+     "layer": 6,
+     "ignored": "(not $border_visible)",
+     "alpha": 0.7
+    }
+   },
+   {
+    "gv_bar": {
+     "type": "custom",
+     "renderer": "gradient_renderer",
+     "color1": [
+      1,
+      0.82,
+      0.42,
+      1
+     ],
+     "color2": [
+      1,
+      0.82,
+      0.42,
+      1
+     ],
+     "size": [
+      3,
+      "100% - 4px"
+     ],
+     "anchor_from": "left_middle",
+     "anchor_to": "left_middle",
+     "layer": 7,
+     "ignored": "(not ($hover_state or $pressed_state))"
+    }
+   }
+  ],
+  "$hover_state|default": false,
+  "$pressed_state|default": false
+ },
+ "button_image": {
+  "type": "image",
+  "layer": 1,
+  "texture": "$new_ui_button_texture",
+  "$button_alpha|default": "$content_alpha",
+  "alpha": "$button_alpha",
+  "$button_image_bindings|default": [],
+  "bindings": "$button_image_bindings",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "background_button_image": {
+  "type": "image",
+  "layer": 1,
+  "texture": "textures/ui/button_borderless_imagelesshoverbg",
+  "alpha": "$content_alpha",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "locked_button_image": {
+  "type": "image",
+  "layer": 1,
+  "texture": "$new_ui_button_texture",
+  "alpha": "$content_alpha",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ }
+}

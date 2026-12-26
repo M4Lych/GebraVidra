@@ -1,0 +1,172 @@
+{
+ "$light_button_default_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$light_button_locked_text_color": [
+  0.62,
+  0.62,
+  0.68
+ ],
+ "$light_toggle_default_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$light_toggle_checked_default_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$title_text_color": [
+  0.96,
+  0.8,
+  0.45
+ ],
+ "$pocket_title_text_color": [
+  0.96,
+  0.8,
+  0.45
+ ],
+ "$tab_checked_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$tab_checked_locked_text_color": [
+  0.62,
+  0.62,
+  0.68
+ ],
+ "$tab_checked_locked_hover_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$dark_body_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$smithing_table_cost_fail_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$alert_label_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$book_page_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$npc_dialog_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$coin_offer_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$coin_header_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$store_sales_banner_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$store_sales_banner_text_dark_color": [
+  1,
+  1,
+  1
+ ],
+ "$new_offer_icon_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$store_csb_expiration_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$store_dark_grey_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$csb_upsell_button_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$dressing_room_sale_banner_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$light_button_hover_text_color": [
+  0.96,
+  0.8,
+  0.45
+ ],
+ "$light_button_pressed_text_color": [
+  0.96,
+  0.8,
+  0.45
+ ],
+ "$dark_button_locked_text_color": [
+  0.62,
+  0.62,
+  0.68
+ ],
+ "$light_button_secondary_default_text_color": [
+  1,
+  1,
+  1
+ ],
+ "$light_button_secondary_locked_text_color": [
+  0.62,
+  0.62,
+  0.68
+ ],
+ "$dark_button_secondary_locked_text_color": [
+  0.62,
+  0.62,
+  0.68
+ ],
+ "$tab_unchecked_locked_text_color": [
+  0.62,
+  0.62,
+  0.68
+ ],
+ "$tab_secondary_unchecked_locked_text_color": [
+  0.62,
+  0.62,
+  0.68
+ ],
+ "$tab_secondary_checked_locked_text_color": [
+  0.62,
+  0.62,
+  0.68
+ ],
+ "$text_box_locked_text_color": [
+  0.62,
+  0.62,
+  0.68
+ ],
+ "$dressing_room_side_locked_text_color": [
+  0.62,
+  0.62,
+  0.68
+ ]
+}

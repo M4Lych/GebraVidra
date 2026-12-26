@@ -1,0 +1,31 @@
+{
+ "namespace": "horse_pocket",
+ "renderer_bg": {
+  "type": "image",
+  "texture": "textures/ui/pocket_button_pressed",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "tab_front": {
+  "type": "image",
+  "layer": 3,
+  "texture": "textures/ui/TabLeftFront",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "tab_back@horse_pocket.tab_front": {
+  "layer": 1,
+  "texture": "textures/ui/TabLeftBackTopMost",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ }
+}

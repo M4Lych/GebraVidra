@@ -1,0 +1,29 @@
+{
+ "namespace": "hud",
+ "default_borderless_button_layout": {
+  "type": "image",
+  "texture": "textures/ui/button_borderless_light",
+  "alpha": 0.45,
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "hover_borderless_button_layout@default_borderless_button_layout": {
+  "texture": "textures/ui/button_borderless_lighthover",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "pressed_borderless_button_layout@default_borderless_button_layout": {
+  "texture": "textures/ui/button_borderless_lightpressed",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ }
+}

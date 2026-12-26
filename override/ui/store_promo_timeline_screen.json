@@ -1,0 +1,70 @@
+{
+ "namespace": "promo_timeline",
+ "platform_restricted_error": {
+  "type": "panel",
+  "size": [
+   "100% - 4px",
+   "100% - 4px"
+  ],
+  "layer": 18,
+  "controls": [
+   {
+    "platform_restricted_error_button@common.button": {
+     "$pressed_button_name": "button.platform_restricted",
+     "controls": [
+      {
+       "default": {
+        "type": "panel",
+        "size": [
+         "100%",
+         "100%"
+        ],
+        "layer": 5
+       }
+      },
+      {
+       "hover@common.square_image_border_white": {}
+      },
+      {
+       "pressed": {
+        "type": "panel",
+        "size": [
+         "100%, 100%"
+        ]
+       }
+      },
+      {
+       "white_overlay_to_gray_out": {
+        "type": "image",
+        "size": [
+         "100%",
+         "100%"
+        ],
+        "texture": "textures/ui/button_borderless_light",
+        "alpha": 0.5,
+        "color": [
+         0.11,
+         0.13,
+         0.2
+        ]
+       }
+      }
+     ],
+     "bindings": [
+      {
+       "binding_type": "$store_factory_collection_details",
+       "binding_collection_name": "$store_factory_collection_name",
+       "binding_collection_prefix": "$store_factory_collection_prefix"
+      },
+      {
+       "binding_type": "collection",
+       "binding_collection_name": "gift_promotion_collection_items",
+       "binding_name": "#platform_restricted",
+       "binding_name_override": "#visible"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,132 @@
+{
+ "namespace": "common_tabs",
+ "tab_image": {
+  "type": "image",
+  "texture": "$tab_texture",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "pocket_tab_close_button": {
+  "type": "image",
+  "size": [
+   "100%",
+   33
+  ],
+  "texture": "textures/ui/TabRightBackTopMost",
+  "controls": [
+   {
+    "close_button@common.light_close_button": {
+     "anchor_from": "center",
+     "anchor_to": "center",
+     "offset": [
+      0,
+      0
+     ]
+    }
+   }
+  ],
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "pocket_tab_help_button": {
+  "type": "image",
+  "size": [
+   "100%",
+   33
+  ],
+  "texture": "textures/ui/TabRightBackTopMost",
+  "controls": [
+   {
+    "help_button@common.help_button": {
+     "anchor_from": "center",
+     "anchor_to": "center",
+     "offset": [
+      0,
+      0
+     ]
+    }
+   }
+  ],
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "pocket_tab_close_and_help_button": {
+  "type": "image",
+  "size": [
+   "100%",
+   51
+  ],
+  "texture": "textures/ui/TabRightBackTopMost",
+  "controls": [
+   {
+    "close_button@common.light_close_button": {
+     "anchor_from": "top_middle",
+     "anchor_to": "top_middle",
+     "offset": [
+      0,
+      6
+     ]
+    }
+   },
+   {
+    "help_button@common.help_button": {
+     "anchor_from": "bottom_middle",
+     "anchor_to": "bottom_middle",
+     "offset": [
+      0,
+      -8
+     ]
+    }
+   }
+  ],
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "tab_close_and_help_button": {
+  "type": "image",
+  "size": [
+   "100%",
+   "100%c + 7px"
+  ],
+  "texture": "textures/ui/TabRightBackTopMost",
+  "controls": [
+   {
+    "close_button@common.light_close_button": {
+     "anchor_from": "top_middle",
+     "anchor_to": "top_middle",
+     "offset": [
+      0,
+      4
+     ]
+    }
+   },
+   {
+    "help_button@common.help_button": {
+     "anchor_from": "bottom_middle",
+     "anchor_to": "bottom_middle",
+     "offset": [
+      0,
+      -6
+     ]
+    }
+   }
+  ],
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ }
+}

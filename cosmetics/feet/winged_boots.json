@@ -1,0 +1,1 @@
+{"parts": [{"bone": "rightLeg", "origin": [-5.6, 1, 1], "size": [1, 4, 4], "color": "white"}, {"bone": "leftLeg", "origin": [4.6, 1, 1], "size": [1, 4, 4], "color": "white"}, {"bone": "rightLeg", "origin": [-5.9, 3, 3], "size": [1, 3, 4], "color": "light_blue"}, {"bone": "leftLeg", "origin": [4.9, 3, 3], "size": [1, 3, 4], "color": "light_blue"}]}

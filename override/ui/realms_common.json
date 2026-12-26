@@ -1,0 +1,12 @@
+{
+ "namespace": "realms_common",
+ "popup_dialog_bg": {
+  "type": "image",
+  "texture": "textures/ui/dialog_background_opaque",
+  "color": [
+   0.16,
+   0.17,
+   0.25
+  ]
+ }
+}

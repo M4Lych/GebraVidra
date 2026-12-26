@@ -1,0 +1,73 @@
+{
+ "namespace": "virtual_container",
+ "pocket_header_panel": {
+  "type": "panel",
+  "layer": 1,
+  "size": [
+   "50%",
+   "27px"
+  ],
+  "anchor_from": "top_left",
+  "anchor_to": "top_left",
+  "controls": [
+   {
+    "header_background": {
+     "type": "image",
+     "texture": "textures/ui/header_bar",
+     "color": [
+      0.16,
+      0.17,
+      0.25
+     ]
+    }
+   },
+   {
+    "title_label@virtual_container.pocket_generic_label": {
+     "text": "$header_label",
+     "localize": "$localize_title",
+     "enable_profanity_filter": true
+    }
+   }
+  ]
+ },
+ "pocket_container_header@virtual_container.pocket_header_panel": {
+  "controls": [
+   {
+    "header_background": {
+     "type": "image",
+     "texture": "textures/ui/header_bar",
+     "color": [
+      0.16,
+      0.17,
+      0.25
+     ]
+    }
+   },
+   {
+    "title_label@virtual_container.pocket_generic_label": {
+     "text": "$header_label",
+     "localize": "$localize_title",
+     "max_size": [
+      "100% - 14px",
+      10
+     ],
+     "enable_profanity_filter": true
+    }
+   }
+  ]
+ },
+ "pocket_background_panel": {
+  "type": "image",
+  "size": [
+   "100%",
+   "100%"
+  ],
+  "texture": "textures/ui/background_panel",
+  "layer": 2,
+  "color": [
+   0.16,
+   0.17,
+   0.25
+  ]
+ }
+}

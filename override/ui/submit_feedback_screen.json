@@ -1,0 +1,18 @@
+{
+ "namespace": "submit_feedback",
+ "submit_feedback_screen@common.base_screen": {
+  "button_mappings": [
+   {
+    "from_button_id": "button.menu_cancel",
+    "to_button_id": "button.menu_exit",
+    "mapping_type": "global"
+   }
+  ],
+  "$screen_content": "submit_feedback.submit_feedback_content",
+  "$default_text_color": [
+   0.88,
+   0.88,
+   0.92
+  ]
+ }
+}

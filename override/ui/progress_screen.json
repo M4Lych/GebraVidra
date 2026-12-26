@@ -1,0 +1,127 @@
+{
+ "namespace": "progress",
+ "resource_pack_section": {
+  "type": "stack_panel",
+  "size": [
+   "99%",
+   "99%c + 4px"
+  ],
+  "offset": [
+   "0.5%",
+   "0.5% + 2px"
+  ],
+  "anchor_from": "top_left",
+  "anchor_to": "top_left",
+  "$default_text_color": [
+   0.88,
+   0.88,
+   0.92
+  ],
+  "$active_text_color": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "controls": [
+   {
+    "required_resource_pack_list_grid": {
+     "type": "grid",
+     "size": [
+      "100%",
+      "100%c"
+     ],
+     "grid_item_template": "progress.resource_pack_grid_item",
+     "$optional_pack": false,
+     "$resource_pack_collection": "required_resourcepacks",
+     "grid_dimension_binding": "#required_resource_pack_grid_dimension",
+     "collection_name": "required_resourcepacks",
+     "bindings": [
+      {
+       "binding_name": "#required_resource_pack_grid_dimension",
+       "binding_condition": "visible"
+      }
+     ]
+    }
+   },
+   {
+    "optional_resource_pack_list_grid": {
+     "type": "grid",
+     "size": [
+      "100%",
+      "100%c"
+     ],
+     "grid_item_template": "progress.resource_pack_grid_item",
+     "$optional_pack": true,
+     "$resource_pack_collection": "optional_resourcepacks",
+     "grid_dimension_binding": "#optional_resource_pack_grid_dimension",
+     "collection_name": "optional_resourcepacks",
+     "bindings": [
+      {
+       "binding_name": "#optional_resource_pack_grid_dimension",
+       "binding_condition": "visible"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "progress_content_panel": {
+  "type": "panel",
+  "controls": [
+   {
+    "progress_panel@progress.progress_panel": {}
+   },
+   {
+    "gamepad_helpers@progress.gamepad_helpers": {}
+   },
+   {
+    "gv_title": {
+     "type": "label",
+     "text": "LOADING",
+     "color": [
+      1,
+      1,
+      1
+     ],
+     "shadow": true,
+     "layer": 10,
+     "anchor_from": "top_left",
+     "anchor_to": "top_left",
+     "offset": [
+      10,
+      8
+     ],
+     "font_scale_factor": 2.0
+    }
+   },
+   {
+    "gv_footer": {
+     "type": "label",
+     "text": "GVidra-2.4.0  discord.gg/YJscqJknMZ",
+     "color": [
+      1,
+      1,
+      1
+     ],
+     "shadow": true,
+     "layer": 10,
+     "anchor_from": "bottom_left",
+     "anchor_to": "bottom_left",
+     "offset": [
+      8,
+      -6
+     ]
+    }
+   }
+  ]
+ },
+ "normal_stroke_button": {
+  "type": "image",
+  "texture": "textures/ui/NormalButtonThinStroke",
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ }
+}

@@ -1,0 +1,13 @@
+{
+ "namespace": "trialUpsell",
+ "normal_stroke_button": {
+  "type": "image",
+  "texture": "textures/ui/NormalButtonStroke",
+  "layer": 2,
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ }
+}

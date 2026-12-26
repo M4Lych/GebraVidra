@@ -1,0 +1,21 @@
+{
+ "namespace": "jigsaw_editor",
+ "button_panel_wrapper": {
+  "type": "image",
+  "texture": "textures/ui/recipe_back_panel",
+  "size": [
+   "100%",
+   "40px"
+  ],
+  "controls": [
+   {
+    "exit_buttons@jigsaw_editor.exit_buttons": {}
+   }
+  ],
+  "color": [
+   0.16,
+   0.17,
+   0.25
+  ]
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "namespace": "how_to_play_common",
+ "top_bar": {
+  "type": "image",
+  "texture": "textures/ui/StoreTopBar",
+  "color": [
+   0.16,
+   0.17,
+   0.25
+  ]
+ }
+}

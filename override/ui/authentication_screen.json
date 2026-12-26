@@ -1,0 +1,42 @@
+{
+ "namespace": "authentication",
+ "auth_screen@common.base_screen": {
+  "$screen_content": "authentication.authentication_screen_content",
+  "$default_text_color": [
+   0.88,
+   0.88,
+   0.92
+  ],
+  "button_mappings": [
+   {
+    "from_button_id": "button.menu_up",
+    "to_button_id": "button.menu_up",
+    "mapping_type": "global",
+    "scope": "view"
+   },
+   {
+    "from_button_id": "button.menu_down",
+    "to_button_id": "button.menu_down",
+    "mapping_type": "global",
+    "scope": "view"
+   },
+   {
+    "from_button_id": "button.menu_left",
+    "to_button_id": "button.menu_left",
+    "mapping_type": "global",
+    "scope": "view"
+   },
+   {
+    "from_button_id": "button.menu_right",
+    "to_button_id": "button.menu_right",
+    "mapping_type": "global",
+    "scope": "view"
+   },
+   {
+    "from_button_id": "button.menu_cancel",
+    "to_button_id": "button.auth_cancel",
+    "mapping_type": "global"
+   }
+  ]
+ }
+}

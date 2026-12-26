@@ -1,0 +1,430 @@
+{
+ "namespace": "pause",
+ "left_buttons_panel@common.screen_background": {
+  "$panel_size|default": [
+   "55%",
+   "100%"
+  ],
+  "variables": [
+   {
+    "requires": "$is_big_screen",
+    "$panel_size": [
+     "55%",
+     "100%"
+    ]
+   }
+  ],
+  "size": "$panel_size",
+  "anchor_from": "top_right",
+  "anchor_to": "top_right",
+  "alpha": 0.5,
+  "layer": 0,
+  "controls": [
+   {
+    "filler@pause.filler_panel": {
+     "size": [
+      "100%",
+      10
+     ]
+    }
+   },
+   {
+    "trialTime": {
+     "type": "custom",
+     "ignored": "(not $trial)",
+     "renderer": "trial_time_renderer",
+     "size": [
+      "default",
+      10
+     ],
+     "offset": [
+      -2,
+      -4
+     ],
+     "layer": 3,
+     "anchor_from": "top_right",
+     "anchor_to": "top_right",
+     "bindings": [
+      {
+       "binding_name": "#is_trial_version",
+       "binding_name_override": "#visible",
+       "binding_type": "global"
+      }
+     ]
+    }
+   },
+   {
+    "the_rest_panel@pause.the_rest_panel": {}
+   },
+   {
+    "gv_edge": {
+     "type": "custom",
+     "renderer": "gradient_renderer",
+     "color1": [
+      0.78,
+      0.64,
+      0.36,
+      0.95
+     ],
+     "color2": [
+      0.78,
+      0.64,
+      0.36,
+      0.95
+     ],
+     "size": [
+      2,
+      "100%"
+     ],
+     "anchor_from": "right_middle",
+     "anchor_to": "right_middle",
+     "layer": 6
+    }
+   }
+  ],
+  "anims": [
+   "@pause.gv_pause_in"
+  ]
+ },
+ "gv_pause_in": {
+  "anim_type": "offset",
+  "easing": "out_quart",
+  "duration": 0.35,
+  "from": [
+   "-30%",
+   0
+  ],
+  "to": [
+   0,
+   0
+  ]
+ },
+ "pause_screen_content": {
+  "type": "panel",
+  "size": [
+   "100%",
+   "100%"
+  ],
+  "anchor_from": "top_left",
+  "anchor_to": "top_left",
+  "layer": 1,
+  "variables": [
+   {
+    "requires": "$education_edition",
+    "$achievements_ignored": true
+   },
+   {
+    "requires": "$trial",
+    "$achievements_ignored": true
+   },
+   {
+    "requires": "(not $supports_xbl_achievements)",
+    "$achievements_ignored": true
+   }
+  ],
+  "controls": [
+   {
+    "gv_title": {
+     "type": "label",
+     "text": "PAUSE",
+     "color": [
+      1,
+      1,
+      1
+     ],
+     "shadow": true,
+     "layer": 10,
+     "anchor_from": "top_left",
+     "anchor_to": "top_left",
+     "offset": [
+      10,
+      8
+     ],
+     "font_scale_factor": 2.0,
+     "anims": [
+      "@pause.gv_fly_title"
+     ]
+    }
+   },
+   {
+    "gv_left": {
+     "type": "stack_panel",
+     "size": [
+      140,
+      66
+     ],
+     "anchor_from": "bottom_left",
+     "anchor_to": "bottom_left",
+     "offset": [
+      8,
+      -8
+     ],
+     "layer": 4,
+     "controls": [
+      {
+       "gv_ach_slot": {
+        "type": "panel",
+        "size": [
+         140,
+         30
+        ],
+        "controls": [
+         {
+          "gv_ach@pause.pause_button_template": {
+           "$pressed_button_name": "button.menu_achievements",
+           "$button_text": "Achievements",
+           "ignored": "$achievements_ignored"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "gv_gap1": {
+        "type": "panel",
+        "size": [
+         4,
+         4
+        ]
+       }
+      },
+      {
+       "gv_continue_slot": {
+        "type": "panel",
+        "size": [
+         140,
+         32
+        ],
+        "controls": [
+         {
+          "gv_continue@pause.return_to_game_button": {}
+         }
+        ]
+       }
+      }
+     ],
+     "anims": [
+      "@pause.gv_fly_left"
+     ]
+    }
+   },
+   {
+    "gv_name": {
+     "type": "label",
+     "text": "#playername",
+     "color": [
+      1,
+      1,
+      1
+     ],
+     "shadow": true,
+     "layer": 10,
+     "anchor_from": "bottom_middle",
+     "anchor_to": "bottom_middle",
+     "offset": [
+      0,
+      -38
+     ],
+     "bindings": [
+      {
+       "binding_name": "#playername"
+      }
+     ]
+    }
+   },
+   {
+    "skin_panel@pause.skin_panel": {
+     "layer": 1,
+     "anchor_from": "bottom_middle",
+     "anchor_to": "bottom_middle",
+     "offset": [
+      0,
+      -10
+     ]
+    }
+   },
+   {
+    "gv_bar": {
+     "type": "stack_panel",
+     "orientation": "horizontal",
+     "size": [
+      248,
+      30
+     ],
+     "anchor_from": "bottom_right",
+     "anchor_to": "bottom_right",
+     "offset": [
+      -8,
+      -8
+     ],
+     "layer": 4,
+     "controls": [
+      {
+       "gv_store_slot": {
+        "type": "panel",
+        "size": [
+         80,
+         30
+        ],
+        "controls": [
+         {
+          "gv_store@pause.store_button": {}
+         }
+        ]
+       }
+      },
+      {
+       "gv_gap2": {
+        "type": "panel",
+        "size": [
+         4,
+         4
+        ]
+       }
+      },
+      {
+       "gv_settings_slot": {
+        "type": "panel",
+        "size": [
+         80,
+         30
+        ],
+        "controls": [
+         {
+          "gv_settings@pause.settings_button": {}
+         }
+        ]
+       }
+      },
+      {
+       "gv_gap3": {
+        "type": "panel",
+        "size": [
+         4,
+         4
+        ]
+       }
+      },
+      {
+       "gv_quit_slot": {
+        "type": "panel",
+        "size": [
+         80,
+         30
+        ],
+        "controls": [
+         {
+          "gv_quit@pause.quit_button": {}
+         }
+        ]
+       }
+      }
+     ],
+     "anims": [
+      "@pause.gv_fly_bar"
+     ]
+    }
+   },
+   {
+    "top_right_panel@pause.top_right_panel": {}
+   },
+   {
+    "gamepad_helpers@pause.gamepad_helpers": {}
+   },
+   {
+    "keyboard_helpers@pause.keyboard_helpers": {}
+   }
+  ]
+ },
+ "gv_fly_title": {
+  "anim_type": "offset",
+  "easing": "out_back",
+  "duration": 0.5,
+  "from": [
+   10,
+   -40
+  ],
+  "to": [
+   10,
+   8
+  ]
+ },
+ "gv_fly_left": {
+  "anim_type": "offset",
+  "easing": "out_back",
+  "duration": 0.45,
+  "from": [
+   -170,
+   -8
+  ],
+  "to": [
+   8,
+   -8
+  ]
+ },
+ "gv_fly_bar": {
+  "anim_type": "offset",
+  "easing": "out_back",
+  "duration": 0.6,
+  "from": [
+   -8,
+   50
+  ],
+  "to": [
+   -8,
+   -8
+  ]
+ },
+ "store_error_button_content": {
+  "type": "image",
+  "texture": "textures/ui/disabledButton",
+  "layer": 9,
+  "controls": [
+   {
+    "marketplace_button_label": {
+     "layer": 9,
+     "type": "label",
+     "text": "$store_button_text",
+     "color": "$light_button_locked_text_color"
+    }
+   }
+  ],
+  "color": [
+   0.11,
+   0.13,
+   0.2
+  ]
+ },
+ "transparent_background": {
+  "type": "image",
+  "texture": "textures/ui/menubackground",
+  "layer": 1,
+  "alpha": 0.8,
+  "color": [
+   0.16,
+   0.17,
+   0.25
+  ]
+ },
+ "non_transparent_background": {
+  "type": "image",
+  "texture": "textures/ui/menubackground",
+  "layer": 1,
+  "alpha": 1,
+  "color": [
+   0.16,
+   0.17,
+   0.25
+  ]
+ },
+ "pause_screen_border": {
+  "type": "image",
+  "layer": 2,
+  "texture": "textures/ui/pause_screen_border",
+  "color": [
+   0.16,
+   0.17,
+   0.25
+  ]
+ }
+}
