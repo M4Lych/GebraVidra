@@ -104,44 +104,16 @@ std::string addMarker(const std::string &text, const char *screen, int r, int g,
   return text;
 }
 
-// A dot next to every use of the game's create_new_world_button, so the Dreams
-// menu can find the real button and press it (marker.cpp).
-int markCreate(nlohmann::ordered_json &node) {
-  int found = 0;
-  if (node.is_object()) {
-    auto controls = node.find("controls");
-    if (controls != node.end() && controls->is_array())
-      for (size_t i = 0; i < controls->size(); ++i) {
-        const auto &c = (*controls)[i];
-        if (!c.is_object() || c.empty()) continue;
-        const std::string key = c.begin().key();
-        if (key.substr(0, key.find('@')) != "create_new_world_button" && !key.ends_with(".create_new_world_button"))
-          continue;
-        const bool stack = node.value("type", std::string()) == "stack_panel" || node.contains("orientation");
-        const bool row = stack && node.value("orientation", std::string("vertical")) == "horizontal";
-        const int r = !stack || row ? 201 : 19, g = !stack || !row ? 110 : 19, b = !stack ? 19 : row ? 60 : 201;
-        const nlohmann::ordered_json colour = {r / 255.0, g / 255.0, b / 255.0, 1.0};
-        nlohmann::ordered_json dot = {{"type", "custom"}, {"renderer", "gradient_renderer"},
-                                      {"color1", colour}, {"color2", colour}, {"size", {4, 4}}, {"layer", 60}};
-        if (!stack) { dot["anchor_from"] = "top_left"; dot["anchor_to"] = "top_left"; }
-        // in a stack the dot goes before the button, in a panel after it
-        controls->insert(controls->begin() + (stack ? i : i + 1),
-                         nlohmann::ordered_json{{"gv_create_marker", dot}});
-        ++found;
-        break;
-      }
-  }
-  if (node.is_structured())
-    for (auto &child : node) found += markCreate(child);
-  return found;
-}
-std::string addCreateMarker(const std::string &text) {
-  auto j = nlohmann::ordered_json::parse(plain(text), nullptr, false, true);
-  if (!j.is_object()) return text;
-  const int n = markCreate(j);
-  logLine("create button marked: %d", n);
-  return n ? j.dump() : text;
-}
+// The Play screen keeps only Create New World (centre) and a back button.
+const char *kPlayScreen = R"({
+ "play_screen_content": {"type": "panel", "size": ["100%", "100%"], "controls": [
+  {"gv_bg": {"type": "image", "texture": "textures/ui/White", "color": [0.02, 0.03, 0.08], "layer": 0}},
+  {"gv_create@common_buttons.light_text_button": {"size": [180, 32], "layer": 5,
+    "$button_text": "Create New World", "$pressed_button_name": "button.menu_local_world_create"}},
+  {"gv_back@common_buttons.light_text_button": {"size": [90, 32], "offset": [-150, 0], "layer": 5,
+    "$button_text": "Kembali", "$pressed_button_name": "button.menu_exit"}}
+ ]}
+})";
 
 uint32_t u32(const char *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 void put32(std::string &s, size_t at, uint32_t v) { memcpy(s.data() + at, &v, 4); }
@@ -198,7 +170,7 @@ Data patchArchive(std::string_view in, const std::string &folder, bool fog = fal
     content = merge(content, it->second);
     if (name == "start_screen.json") content = addMarker(content, "start_screen_content", 201, 19, 140);
     if (name == "play_screen.json" && settings().space)
-      content = addCreateMarker(addMarker(content, "play_screen_content", 19, 201, 87));
+      content = addMarker(merge(content, kPlayScreen), "play_screen_content", 19, 201, 87);
     logLine("archive entry replaced: %s", name.c_str());
     return true;
   }, {});

@@ -1,5 +1,15 @@
 # GVidra changelog
 
+## 3.5.0 - 2026-12-29
+- Intro shows the glTF title (unchanged, small) over a new night background
+
+## 3.4.0 - 2026-12-29
+- Play screen: only Create New World and Back
+- Play/Join closes the menu at once (black screen)
+- Splash video 720p, read from a file (picture and sound)
+- Menu renamed GebraVidra; Server and Realms have their own views
+- Menu drawn inside the game window when possible
+
 ## 3.3.1 - 2026-12-29
 - Fixed include order that stopped splash.cpp from compiling
 - Old letter animation removed; video pauses with the game instead of skipping

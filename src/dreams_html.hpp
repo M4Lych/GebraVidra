@@ -1,6 +1,6 @@
 #pragma once
 // Dreams Menu 0.16 page, run inside a WebView by dreams.cpp.
-static const char kDreamsHtml[] = R"DMENU(<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Dreams Menu preview</title>
+static const char kDreamsHtml[] = R"DMENU(<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>GebraVidra</title>
 <meta name="claude:search" content="A space-style Minecraft Bedrock menu: worlds are planets around a sun, servers are constellations and Realms is a station. Drag to rotate, tap to fly there.">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-tap-highlight-color:transparent}html,body{height:100%;overflow:hidden;background:transparent;font:300 11px/1.45 Roboto,system-ui,sans-serif;color:#e8eef7}
@@ -24,7 +24,7 @@ canvas{animation:fade .25s ease-out}@keyframes fade{from{opacity:.3}}
 #card{top:40px;padding:10px;max-height:calc(100% - 46px)}#card h2{font-size:14px}#card p{margin:1px 0}#card input{padding:3px 8px;margin-top:4px}#card button{margin-top:4px;padding:4px 0}
 .chips{display:flex;flex-wrap:wrap;gap:3px}#card .chips button{width:auto;padding:3px 6px;margin:0;font-size:9px;letter-spacing:0}
 body{letter-spacing:.02em;font-weight:300}
-header{background:linear-gradient(#000e,#0000);border-bottom:1px solid #ffffff14;padding:8px 14px}header b{font-size:13px;letter-spacing:.28em;border-left:3px solid #fc3d21;padding-left:9px;line-height:1.15}header b:after{content:"DREAMS OBSERVATORY";display:block;font-size:7px;letter-spacing:.42em;opacity:.5;font-weight:400}
+header{background:linear-gradient(#000e,#0000);border-bottom:1px solid #ffffff14;padding:8px 14px}header b{font-size:13px;letter-spacing:.28em;border-left:3px solid #fc3d21;padding-left:9px;line-height:1.15}
 nav button{font-size:10px;letter-spacing:.2em;padding:7px 10px;border-bottom-width:2px}nav button.on{border-bottom-color:#fc3d21}
 button,input{border-radius:0;border-color:#ffffff33;background:#05080fb3}button{text-transform:uppercase;font-size:9.5px;letter-spacing:.14em}button.go{background:#0b3d91;border-color:#4a7fd6;color:#fff}
 #list{background:linear-gradient(90deg,#000a,#0000)}#list div{font-size:10.5px}#list div.on{border-left:2px solid #fc3d21;background:#ffffff12}#list h4{font-size:8.5px;color:#8fb4ff;opacity:1}
@@ -32,8 +32,11 @@ button,input{border-radius:0;border-color:#ffffff33;background:#05080fb3}button{
 dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0;border-block:1px solid #ffffff1f;padding:5px 0}dt{font-size:8px;letter-spacing:.2em;text-transform:uppercase;opacity:.55;align-self:center}dd{text-align:right;font-variant-numeric:tabular-nums}
 .tag{text-transform:uppercase;font-size:9px;letter-spacing:.2em}.tag:before{border-radius:0;transform:rotate(45deg);width:5px;height:5px;margin-top:-3px}
 #hud{position:fixed;right:14px;bottom:10px;text-align:right;font:8px/1.6 monospace;letter-spacing:.18em;color:#8fb4ffaa;pointer-events:none}.busy #hud{display:none}
-</style></head><body><canvas id="c"></canvas><div id="tags"></div><header><b id="title">Solar System</b><nav id="tabs"><button class="on">Worlds</button><button>Servers</button><button>Realms</button></nav><button id="back">Close</button></header>
-<input id="q" placeholder="Search"><div id="list"></div><div id="card"></div><div id="foot"><button id="new">+ New World</button><button id="shape"></button><button id="fx"></button></div><div id="ret"></div><div id="hud"></div><div id="msg"></div><div id="flash"></div><div id="hit"></div>
+nav{display:none}header b{margin-right:auto}
+#hub{display:none;position:fixed;inset:0;z-index:20;background:radial-gradient(circle at 50% 40%,#14254a,#020206 70%)}#hub.on{display:block}
+#hub button{position:absolute;top:50%;left:50%;height:40px;transform:translate(-50%,-50%);width:190px;font-size:11px}#hub #hb{width:100px;margin-left:-156px}
+</style></head><body><canvas id="c"></canvas><div id="tags"></div><header><b id="title">GebraVidra</b><nav id="tabs"><button class="on">Worlds</button><button>Servers</button><button>Realms</button></nav><button id="back">Close</button></header>
+<input id="q" placeholder="Search"><div id="list"></div><div id="card"></div><div id="foot"><button id="new">+ New World</button><button id="srv">Server</button><button id="rlm">Realms</button><button id="shape"></button><button id="fx"></button></div><div id="ret"></div><div id="hud"></div><div id="msg"></div><div id="flash"></div><div id="hit"></div><div id="hub"><button id="hb">Kembali</button><button id="hc" class="go">Create New World</button></div>
 <script>
 let DATA={w:[],s:""};const demo=!DATA;
 if(demo)DATA={w:['Tokyo Racecourse','Race Track 1.5x','My World','Redstone Lab','Frozen Peaks','Nether Outpost','Sky Base',...Array.from({length:17},(_,i)=>'World '+(i+8))].map((n,i)=>({id:'demo'+i,n,m:i%2,t:1798200000-i*86400})),s:'1:Example SMP:play.example.net:19132:0\n2:Friendly Craft:mc.example.org:19132:0\n'};
@@ -145,7 +148,7 @@ const r=edge+ext+(10+i*1.2+(i==4?34:0))*gap;edge=r+ext;return{...it,label,r,size
 head4(list,all.length+' worlds');all.forEach(w=>row(list,w.name,()=>select(sys.find(s=>s.id==w.id)),sel&&sel.id==w.id))}
 if(G==1){let n=0;for(const[title,items]of[['Featured',FEATURED.filter(f=>match(f[0])).map(([name,h])=>({kind:'server',name,id:h+':19132',info:'Featured server'}))],['Saved',saved().filter(x=>match(x.name))]]){head4(list,title);if(!items.length)row(list,'No saved servers yet',()=>{});
 items.forEach(it=>{const k=hash(it.id),m=n++,p=SPOTS[m]||[((k*37+m*211)%1100)-550,((k*13+m*97)%400)-200,((k*53+m*149)%1100)-550];const g={...it,star:1,galaxy:1,size:[95,60,130,75,110,55,85,65,100,70][m%10],pos:p,mesh:galaxyMesh(m),tilt:((k+m*5)%9-4)*.2,hue:k%6};sys.push(g);row(list,it.name,()=>select(g))})}}
-if(G==2){sys=[{kind:'realms',name:'Minecraft Realms',info:'Join with an invite code',r:0,size:6,vox:planet(21,5,15),rings:1,moon:1,atm:[.6,.5,1]}];head4(list,'Realms');row(list,'Join by invite code',()=>select(sys[0]));row(list,'Open my Realms',()=>{sel=sys[0];go('tap:realms')})}
+if(G==2){sys=[{kind:'realms',name:'Minecraft Realms',info:'Join with an invite code',r:0,size:6,vox:planet(21,5,15),rings:1,moon:1,atm:[.6,.5,1]}];head4(list,'Realms');row(list,'Join by invite code',()=>select(sys[0]))}
 sys.forEach(s=>{s.tag=document.createElement('div');s.tag.className='tag';s.tag.textContent=s.name;s.tag.onclick=()=>select(s);$('#tags').append(s.tag)})}
 function el(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
 function input(c,ph,v=''){const i=document.createElement('input');i.placeholder=ph;i.value=v;i.maxLength=80;c.append(i);return i}
@@ -155,15 +158,14 @@ function select(s){if(!s)return;sel=s;const c=panel(s.name,s.info||'',{world:'PL
 if(s.kind=='world'&&s.icon){const im=el('img','',c);im.src='data:image/jpeg;base64,'+s.icon}
 if(s.kind=='world'){const t=el('dl','',c);for(const[a,b]of[['Class',s.label],['Diameter',(s.size*2874|0).toLocaleString('en-US')+' km'],['Orbit',(s.r/134).toFixed(2)+' AU'],['Period',Math.round(365*Math.pow(s.r/134,1.5)).toLocaleString('en-US')+' d']]){el('dt',a,t);el('dd',b,t)}}
 if(s.kind=='server'){el('p',s.info=='Featured server'?'Details and joining are handled by the game\u2019s Servers tab.':'A server from your saved list.',c);el('p',s.id,c);const m=el('p','Asking the server…',c);m.id='motd';send('ping:'+s.id);if(demo)m.textContent='Live message and player count appear inside the game.'}if(s.when)el('p','Last played '+new Date(s.when*1000).toLocaleDateString('en-US'),c);
-if(s.kind=='realms'){const code=input(c,'Invite code');action(c,'Join Realm',()=>{const v=code.value.replace(/[^\w-]/g,'');if(v)go('realm:'+v);else code.focus()},1);action(c,'Open my Realms',()=>go('tap:realms'))}
-else if(s.kind=='create'){c.children[1].textContent='Opens the game\u2019s own world creator.';action(c,'Create New World',()=>go('tap:create'),1)}
-else if(s.kind=='server'&&s.info=='Featured server')action(c,'Open in Servers tab',()=>go('serverstab'),1);
+if(s.kind=='realms'){const code=input(c,'Invite code');action(c,'Join Realm',()=>{const v=code.value.replace(/[^\w-]/g,'');if(v)go('realm:'+v);else code.focus()},1);}
+else if(s.kind=='create'){c.children[1].textContent='Opens the game\u2019s own world creator.';action(c,'Create New World',()=>hub(1),1)}
 else action(c,s.kind=='world'?'Play':'Join',()=>go(s.kind=='world'?'play:'+s.id+'|'+[...DATA.w].sort((a,b)=>b.t-a.t).findIndex(w=>w.id==s.id):'server:'+s.id),1);
 action(c,'Close',unselect);build();sel=sys.find(x=>x.id==s.id&&x.kind==s.kind)||sel}
 function addServer(){unselect();const c=panel('Add Server','Saved to your Minecraft server list');const n=input(c,'Name'),a=input(c,'Address'),p=input(c,'Port','19132');
-action(c,'Save',()=>{const nm=n.value.replace(/[#|:]/g,'').trim(),ad=a.value.replace(/[^\w.-]/g,''),pt=p.value.replace(/\D/g,'')||'19132';if(!nm||!ad)return(nm?a:n).focus();send('add:'+nm+'|'+ad+':'+pt);if(demo){DATA.s+='9:'+nm+':'+ad+':'+pt+':0\n';unselect()}else away()},1);action(c,'Open Servers tab',()=>go('serverstab'));action(c,'Close',unselect)}
+action(c,'Save',()=>{const nm=n.value.replace(/[#|:]/g,'').trim(),ad=a.value.replace(/[^\w.-]/g,''),pt=p.value.replace(/\D/g,'')||'19132';if(!nm||!ad)return(nm?a:n).focus();send('add:'+nm+'|'+ad+':'+pt);if(demo){DATA.s+='9:'+nm+':'+ad+':'+pt+':0\n';unselect()}else away()},1);action(c,'Close',unselect)}
 function unselect(){sel=null;$('#card').style.display='none';build()}
-let cmd='';function go(x){cmd=x;const s=sel;$('#card').style.display='none';if(/^(play|server|new):/.test(x)){send(x);document.body.classList.add('busy');state='fly';t0=now;$('#msg').textContent='Approaching '+s.name}else{send(x);if(demo){$('#msg').textContent='Opens in Minecraft';setTimeout(home,1200)}else away()}}
+let cmd='';function go(x){cmd=x;const s=sel;$('#card').style.display='none';if(/^(play|server):/.test(x)){send(x);away()}else{send(x);if(demo){$('#msg').textContent='Opens in Minecraft';setTimeout(home,1200)}else away()}}
 function away(){home();document.body.className='closed'}
 function arrive(){state='warp';t0=now;$('#msg').textContent='Entering '+sel.name}
 function home(){state='idle';sel=null;$('#card').style.display='none';document.body.classList.remove('busy');$('#msg').textContent='';$('#flash').style.opacity=0;build()}
@@ -173,11 +175,14 @@ const prefs=()=>{CFG.planetShape=CUBIC?'cube':'sphere';CFG.effects=FX;labels();b
 $('#shape').onclick=()=>{CUBIC=1-CUBIC;sel=null;$('#card').style.display='none';prefs()};$('#fx').onclick=()=>{FX=(FX+1)%3;prefs()};labels();
 window.setInfo=(addr,t)=>{const m=$('#motd');if(!m||!sel||sel.id!=addr)return;const f=t.split(';'),clean=x=>(x||'').replace(/\u00a7./g,'');m.textContent=f.length>5?clean(f[1])+(f[7]?' \u2014 '+clean(f[7]):'')+' \u00b7 '+f[4]+'/'+f[5]+' players \u00b7 '+f[3]:'The server did not answer.'};
 window.setW=d=>{DATA=d;if(d.cf){try{applyCfg(JSON.parse(d.cf));labels()}catch(e){send('log:config.json is not valid JSON')}}build();};
-window.openMenu=g=>{document.body.className='';G=g||0;page=0;tabs();home();cam=[0,60,90]};
-function tabs(){[...$('#tabs').children].forEach((b,i)=>b.classList.toggle('on',i==G));$('#title').textContent=['Solar System','Galaxies','Black Hole'][G];$('#new').textContent=['+ New World','+ Add Server','Join by Code'][G]}
+window.openMenu=g=>{document.body.className='';$('#hub').classList.remove('on');G=g||0;page=0;tabs();home();cam=[0,60,90]};
+function goTab(i){G=i;page=0;sel=null;$('#card').style.display='none';tabs();build();cam=[0,60,90]}
+function tabs(){$('#back').textContent=G?'Kembali':'Tutup';$('#srv').style.display=$('#rlm').style.display=G?'none':'';[...$('#tabs').children].forEach((b,i)=>b.classList.toggle('on',i==G));$('#title').textContent=['GebraVidra','Server','Realms'][G];$('#new').textContent=['+ New World','+ Add Server','Join by Code'][G]}
 [...$('#tabs').children].forEach((b,i)=>b.onclick=()=>{if(i==G)return;G=i;page=0;sel=null;$('#card').style.display='none';tabs();build();cam=[cam[0]+40,cam[1]+20,cam[2]+40]});
 $('#q').oninput=()=>{page=0;sel=null;$('#card').style.display='none';build()};
-$('#new').onclick=()=>G==1?addServer():G==0?go('tap:create'):select(sys[0]);$('#back').onclick=close_;
+$('#new').onclick=()=>G==1?addServer():G==0?hub(1):select(sys[0]);$('#back').onclick=()=>G?goTab(0):close_();
+$('#srv').onclick=()=>goTab(1);$('#rlm').onclick=()=>goTab(2);const hub=v=>$('#hub').classList.toggle('on',!!v);
+$('#hb').onclick=()=>{hub(0);goTab(0)};$('#hc').onclick=()=>{hub(0);go('tap:create')};
 window.onerror=(m,u,l)=>{send('log:js '+String(m).replace(/#/g,'')+' @'+l)};
 let drag=null,zoom=1,pinch=0;const fingers=new Map();
 const lift=e=>{fingers.delete(e.pointerId);if(fingers.size<2)pinch=0};cv.onpointercancel=e=>{lift(e);drag=null};

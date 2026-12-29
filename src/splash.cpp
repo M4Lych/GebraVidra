@@ -15,6 +15,8 @@
 #include <media/NdkMediaExtractor.h>
 
 #include <algorithm>
+#include <fcntl.h>
+#include <fstream>
 #include <cstring>
 #include <thread>
 #include <unistd.h>
@@ -63,17 +65,10 @@ int gVideoW = 0, gVideoH = 0;
 
 // ---- reading the embedded bytes ------------------------------------------
 size_t splashSize() { return size_t(gv_splash_end - gv_splash_begin); }
-ssize_t readAt(void *, off64_t at, void *out, size_t n) {
-  if (at < 0 || size_t(at) >= splashSize()) return -1;
-  n = std::min(n, splashSize() - size_t(at));
-  std::memcpy(out, gv_splash_begin + at, n);
-  return ssize_t(n);
-}
-ssize_t totalSize(void *) { return ssize_t(splashSize()); }
-void noClose(void *) {}
+std::string gPath;  // the embedded video, written out for the decoder
 
 struct Track {
-  AMediaDataSource *source = nullptr;
+  int fd = -1;
   AMediaExtractor *extractor = nullptr;
   AMediaCodec *codec = nullptr;
   AMediaFormat *format = nullptr;
@@ -83,21 +78,22 @@ struct Track {
     if (codec) AMediaCodec_delete(codec);
     if (format) AMediaFormat_delete(format);
     if (extractor) AMediaExtractor_delete(extractor);
-    if (source) AMediaDataSource_delete(source);
+    if (fd >= 0) close(fd);
   }
   bool open(const char *kind, ANativeWindow *window) {
-    source = AMediaDataSource_new();
-    AMediaDataSource_setReadAt(source, readAt);
-    AMediaDataSource_setGetSize(source, totalSize);
-    AMediaDataSource_setClose(source, noClose);
+    fd = ::open(gPath.c_str(), O_RDONLY | O_CLOEXEC);
     extractor = AMediaExtractor_new();
-    if (AMediaExtractor_setDataSourceCustom(extractor, source) != AMEDIA_OK) return false;
+    if (fd < 0 || AMediaExtractor_setDataSourceFd(extractor, fd, 0, off64_t(splashSize())) != AMEDIA_OK) {
+      logLine("splash: cannot read %s", gPath.c_str());
+      return false;
+    }
     for (size_t i = 0; i < AMediaExtractor_getTrackCount(extractor); ++i) {
       AMediaFormat *f = AMediaExtractor_getTrackFormat(extractor, i);
       const char *mime = nullptr;
       if (AMediaFormat_getString(f, AMEDIAFORMAT_KEY_MIME, &mime) && !strncmp(mime, kind, strlen(kind))) {
         format = f;
         codec = AMediaCodec_createDecoderByType(mime);
+        logLine("splash: track %s", mime);
         if (!codec || AMediaCodec_configure(codec, format, window, nullptr, 0) != AMEDIA_OK ||
             AMediaCodec_start(codec) != AMEDIA_OK)
           return false;
@@ -287,7 +283,10 @@ void takeFrame() {
 }
 }  // namespace
 
-void startSplash() {
+void startSplash(const std::string &path) {
+  gPath = path;
+  std::ofstream(path, std::ios::binary | std::ios::trunc)
+      .write(reinterpret_cast<const char *>(gv_splash_begin), std::streamsize(splashSize()));
   gQuit = false;
   gFailed = false;
   gStarted = false;
@@ -295,7 +294,7 @@ void startSplash() {
   gLast = gWaited = 0;
   ANativeWindow *window = nullptr;
   // same size as the video, so it is never scaled down while decoding
-  if (AImageReader_newWithUsage(2560, 1440, AIMAGE_FORMAT_PRIVATE,
+  if (AImageReader_newWithUsage(1280, 720, AIMAGE_FORMAT_PRIVATE,
                                 AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, 5, &gReader) != AMEDIA_OK ||
       AImageReader_getWindow(gReader, &window) != AMEDIA_OK) {
     gFailed = true;

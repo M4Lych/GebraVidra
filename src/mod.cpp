@@ -72,7 +72,7 @@ public:
       const auto file = mSelf.getModDir() / "override" / "textures" / "ui" / old;
       if (std::filesystem::remove(file, ec)) gvidra::logLine("removed old button skin %s", old);
     }
-    gvidra::logLine("GVidra 3.3.1 (2026-12-29) - (c) 2026 M4Lych");
+    gvidra::logLine("GebraVidra 3.5.0 (2026-12-29) - (c) 2026 M4Lych");
     return true;
   }
   bool enable() {
@@ -98,7 +98,7 @@ public:
     }
     gvidra::startDreams(mSelf.getJavaVM());
     gvidra::startTouch();
-    if (!unstable && gvidra::settings().loading) gvidra::beginIntro();
+    if (!unstable && gvidra::settings().loading) gvidra::beginIntro((mSelf.getModDir() / "splash_cache.mp4").string());
     gvidra::startPlayer(mSelf.getJavaVM());
     return true;
   }

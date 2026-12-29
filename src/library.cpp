@@ -436,7 +436,7 @@ void publishMenu() {
   toggle("loading", "theme", "Opening animation", s.loading);
   toggle("theme", "theme", "Dungeons style menus", s.theme, "Restart the game to apply");
 
-  toggle("space", "worlds", "Dreams space Play screen", s.space, "Restart the game to apply");
+  toggle("space", "worlds", "GebraVidra Play screen", s.space, "Restart the game to apply");
   choice("planet", "worlds", "Planet shape", {"Sphere", "Cube"}, s.planetCube ? 1 : 0);
   toggle("no_fog", "horizon", "Remove distance fog", s.noFog, "Restart the game to apply");
   slider("view_chunks", "horizon", "Render distance (0 = game setting)", s.viewChunks, 0, 64, " chunks");

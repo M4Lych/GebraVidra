@@ -2,8 +2,9 @@
 // so there is no file in the mod folder that could be swapped.
 #pragma once
 #include <cstdint>
+#include <string>
 namespace gvidra {
-void startSplash();  // prepares the decoders, playback starts on the first drawn frame
+void startSplash(const std::string &path);  // prepares the decoders, playback starts on the first drawn frame
 void playSplash();   // GL thread, every frame while the splash is on screen
 int64_t splashTime();  // ms played; stands still while the game stalls
 void drawStill(int width, int height);  // the last picture, if video fails

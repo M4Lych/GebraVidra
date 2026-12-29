@@ -27,10 +27,9 @@ namespace {
 JavaVM *gVm = nullptr;
 int gTimer = -1;
 jobject gActivity = nullptr, gDialog = nullptr, gWeb = nullptr;
-bool gShown = false, gArmed = true, gReady = false;  // gReady: page script runs
+bool gEmbedded = false, gShown = false, gArmed = true, gReady = false;  // gReady: page script runs
 int gAway = 0;
-bool gCreating = false;  // waiting to press Create New World
-int gAttempt = 0;
+int64_t gPressAt = 0;  // when to press Create New World
 int64_t gCheckAt = 0;    // when to verify that the press worked
 std::string gLastTitle;
 std::mutex gPingLock;
@@ -186,7 +185,13 @@ std::string menuData() {
   return data.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
+void visible(JNIEnv *e, bool on) { run(e, gWeb, "setVisibility", "(I)V", on ? 0 : 8); }
+
 void drop(JNIEnv *e) {
+  if (gEmbedded && gWeb) {
+    jobject parent = get(e, gWeb, "getParent", "()Landroid/view/ViewParent;");
+    run(e, parent, "removeView", "(Landroid/view/View;)V", gWeb);
+  }
   if (gDialog) run(e, gDialog, "dismiss", "()V");  // a detached window only raises, and that is cleared
   for (jobject *ref : {&gDialog, &gWeb, &gActivity}) {
     if (*ref) e->DeleteGlobalRef(*ref);
@@ -204,8 +209,13 @@ bool create(JNIEnv *e, jobject activity) {
   jclass style = e->FindClass("android/R$style");
   const jint theme = e->GetStaticIntField(
       style, e->GetStaticFieldID(style, "Theme_Translucent_NoTitleBar_Fullscreen", "I"));
-  jobject dialog = e->NewObject(dc, e->GetMethodID(dc, "<init>", "(Landroid/content/Context;I)V"), activity, theme);
-  if (!fine(e) || !dialog) return false;
+  // Inside the game's own window the launcher's floating menu stays on top.
+  // A NativeActivity does not draw child views, so it keeps the dialog.
+  jclass na = e->FindClass("android/app/NativeActivity");
+  gEmbedded = !e->IsInstanceOf(activity, na);
+  logLine("menu layer: %s", gEmbedded ? "game window" : "dialog (NativeActivity)");
+  jobject dialog = gEmbedded ? nullptr : e->NewObject(dc, e->GetMethodID(dc, "<init>", "(Landroid/content/Context;I)V"), activity, theme);
+  if (!fine(e) || (!gEmbedded && !dialog)) return false;
   jobject web = e->NewObject(wc, e->GetMethodID(wc, "<init>", "(Landroid/content/Context;)V"), activity);
   if (!fine(e) || !web) return false;
   jobject settingsObject = get(e, web, "getSettings", "()Landroid/webkit/WebSettings;");
@@ -216,6 +226,13 @@ bool create(JNIEnv *e, jobject activity) {
       "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
       static_cast<jstring>(nullptr), jstr(e, page), e->NewStringUTF("text/html"), e->NewStringUTF("UTF-8"),
       static_cast<jstring>(nullptr));
+  if (gEmbedded) {
+    jobject content = get(e, activity, "findViewById", "(I)Landroid/view/View;", jint(0x01020002));
+    jmethodID count = content ? method(e, content, "getChildCount", "()I") : nullptr;
+    if (!count) return false;
+    const jint n = e->CallIntMethod(content, count);
+    run(e, content, "addView", "(Landroid/view/View;I)V", web, n > 0 ? 1 : 0);  // just above the game
+  }
   run(e, dialog, "setContentView", "(Landroid/view/View;)V", web);
   run(e, dialog, "setCancelable", "(Z)V", JNI_FALSE);
   gActivity = e->NewGlobalRef(activity);
@@ -225,6 +242,11 @@ bool create(JNIEnv *e, jobject activity) {
 }
 
 void show(JNIEnv *e) {
+  if (gEmbedded) {
+    visible(e, true);
+    gShown = true;
+    return;
+  }
   jobject window = get(e, gDialog, "getWindow", "()Landroid/view/Window;");
   run(e, window, "addFlags", "(I)V", 0x8);  // not focusable while appearing: bars stay hidden
   run(e, gDialog, "show", "()V");
@@ -234,6 +256,7 @@ void show(JNIEnv *e) {
   gShown = true;
 }
 void hide(JNIEnv *e) {
+  if (gEmbedded) visible(e, false);
   run(e, gDialog, "hide", "()V");
   gShown = false;
 }
@@ -343,23 +366,16 @@ void command(JNIEnv *e, const std::string &c) {
   } else if (c == "close") {
     hide(e);
   } else if (rest("play:", v)) {
+    hide(e);
     link(e, "minecraft://?load=" + encode(e, v.substr(0, v.find('|'))));  // page stays up as loading show
   } else if (rest("server:", v)) {
     const size_t at = v.rfind(':');
+    hide(e);
     if (at != std::string::npos)
       link(e, "minecraft://connect/?serverUrl=" + v.substr(0, at) + "&serverPort=" + v.substr(at + 1));
   } else if (c == "tap:create") {
-    drop(e);  // remove the WebView completely, then press the game's own button
-    gAttempt = 0;
-    gCheckAt = 0;
-    findCreateButton(0);
-    gCreating = true;
-  } else if (c == "tap:realms") {
-    hide(e);
-    toast(e, "Tap the Realms tab");
-  } else if (c == "serverstab") {
-    hide(e);
-    link(e, "minecraft://openServersTab");
+    hide(e);  // the Play screen below holds one button, in the centre
+    gPressAt = nowMs() + 400;
   } else if (rest("realm:", v)) {
     hide(e);
     link(e, "minecraft://acceptRealmInvite?inviteID=" + encode(e, v));
@@ -374,26 +390,9 @@ void command(JNIEnv *e, const std::string &c) {
 }
 
 void tick(JNIEnv *e) {
-  if (gCreating) {
-    ButtonSpot spot;
-    const int state = pollCreateButton(spot);
-    if (state != 0) {
-      gCreating = false;
-      if (state > 0) press(e, spot);
-      gCheckAt = nowMs() + 1500;
-    }
-  }
-  if (gCheckAt && nowMs() > gCheckAt) {
-    gCheckAt = 0;
-    if (worldScreenOpen()) {  // still on the Play screen: try again
-      if (++gAttempt < 3) {
-        findCreateButton(gAttempt);
-        gCreating = true;
-      } else {
-        toast(e, "Create New: tombol tidak ditemukan");
-        logLine("dreams: create button could not be pressed");
-      }
-    }
+  if (gPressAt && nowMs() > gPressAt) {
+    gPressAt = 0;
+    press(e, ButtonSpot{0.5f, 0.5f, 1.f, 1.f});
   }
   const bool world = settings().space && worldScreenOpen();
   if (!gShown) {
@@ -402,9 +401,9 @@ void tick(JNIEnv *e) {
     if (!world || !gArmed) return;
   }
   jobject activity = currentActivity(e);
-  if (gDialog && activity && !e->IsSameObject(activity, gActivity)) drop(e);
+  if (gWeb && activity && !e->IsSameObject(activity, gActivity)) drop(e);
   if (!gShown) {
-    if (!activity || (!gDialog && !create(e, activity))) return;
+    if (!activity || (!gWeb && !create(e, activity))) return;
     show(e);
     gArmed = false;
     if (gReady) feed(e);  // fresh world list every time it opens

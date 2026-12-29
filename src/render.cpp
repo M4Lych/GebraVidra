@@ -1,5 +1,6 @@
 // Recognises the menu panorama among the game's draw calls, skips it and
 // paints the current video frame in its place. No resource pack is needed.
+#include "model3d.hpp"
 #include "common.hpp"
 #include "intro.hpp"
 #include "gacha.hpp"
@@ -449,6 +450,7 @@ EGLBoolean swapBuffers(EGLDisplay d, EGLSurface s) {
     resetGacha();
     resetMarkers();
     resetSplash();
+    resetModel();
     gProg[0] = gProg[1] = gTex[0] = gTex[1] = gVao = gFaceProgram = 0;
     gImage = EGL_NO_IMAGE_KHR;
     gSerial = 0;

@@ -9,7 +9,7 @@ FetchContent_Declare(preloader_android
 FetchContent_MakeAvailable(preloader_android)
 add_library(GVidra SHARED src/mod.cpp src/assets.cpp src/render.cpp src/player.cpp
   src/library.cpp src/intro.cpp src/shader.cpp src/overlay.cpp src/gacha.cpp
-  src/dlc.cpp src/gamefiles.cpp src/platform.cpp src/horizon.cpp src/marker.cpp src/dreams.cpp src/splash.cpp)
+  src/dlc.cpp src/gamefiles.cpp src/platform.cpp src/horizon.cpp src/marker.cpp src/dreams.cpp src/splash.cpp src/model3d.cpp)
 target_compile_definitions(GVidra PRIVATE GVIDRA_SPLASH="${CMAKE_CURRENT_SOURCE_DIR}/assets/splash.mp4"
   GVIDRA_STILL="${CMAKE_CURRENT_SOURCE_DIR}/assets/splash_last.jpg")
 set_source_files_properties(src/splash.cpp PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/splash.mp4;${CMAKE_CURRENT_SOURCE_DIR}/assets/splash_last.jpg")

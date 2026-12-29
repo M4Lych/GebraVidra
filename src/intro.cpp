@@ -1,6 +1,7 @@
 #include "intro.hpp"
 #include "common.hpp"
 #include "gacha.hpp"
+#include "model3d.hpp"
 #include "overlay.hpp"
 #include "splash.hpp"
 
@@ -51,10 +52,10 @@ void startTouch() {
   if (!registered) pl::input::registerTouchCallback(onTouch);
   registered = true;
 }
-void beginIntro() {
+void beginIntro(const std::string &splashFile) {
   gOut = 0;
   gActive = true;
-  startSplash();
+  startSplash(splashFile);
 }
 bool introActive() { return gActive; }
 
@@ -63,7 +64,8 @@ void drawIntroFrame(int w, int h, bool menuReady) {
   const int64_t now = nowMs();
   playSplash();
   const int64_t age = splashTime();
-  const int64_t minimum = int64_t(kVideoSeconds * 1000) + 4200;
+  const float video = splashFailed() ? 0.f : kVideoSeconds;  // no video: no still picture
+  const int64_t minimum = int64_t(video * 1000) + 4200;
   // leave once the menu is ready (or clearly never going to be recognised)
   if (!gOut && age >= minimum && (menuReady || age > 25000)) gOut = now;
   const float burst = gOut ? std::min(1.f, float(now - gOut) / kBurst) : 0.f;
@@ -78,29 +80,31 @@ void drawIntroFrame(int w, int h, bool menuReady) {
   const float progress = gOut ? 1.f : std::min(0.92f, 1.f - std::exp(-seconds / 4.f));
   static scene::Mesh mesh;
   mesh.clear();
-  const float since = seconds - kVideoSeconds, open = since / kWindowSeconds;
+  const float since = seconds - video, open = since / kWindowSeconds;
   const auto pink = [&] {  // the video's background colour
     mesh.clear();
     scene::rect(mesh, 0, 0, float(w), float(h), {1.f, 0.188f, 0.341f});
     drawMesh(mesh, w, h);
     mesh.clear();
   };
-  if (open <= 0) {  // act 1: the video, full screen
-    if (splashFailed()) {
-      pink();
-      drawStill(w, h);
-    } else if (!drawSplash(w, h, 0, 0)) {
+  if (open <= 0 && !splashFailed()) {  // act 1: the video, full screen
+    if (!drawSplash(w, h, 0, 0)) {
       pink();  // decoder still warming up
     }
     return;
   }
-  scene::cave(mesh, float(w), float(h), since);
+  scene::night(mesh, float(w), float(h), since);
   drawMesh(mesh, w, h);
   mesh.clear();
   if (open < 1 && !splashFailed()) {  // the video's last picture around the window
     const float e = open * open, hw = w * 0.55f * e, hh = h * 0.55f * e;
     drawSplash(w, h, std::max(1.f, hw), std::max(1.f, hh));
     scene::rim(mesh, float(w), float(h), hw, hh, open);
+  }
+  if (open >= 1) {
+    drawMesh(mesh, w, h);
+    mesh.clear();
+    drawModel(w, h, since - kWindowSeconds);
   }
   scene::front(mesh, float(w), float(h), since, open, burst, progress);
   drawMesh(mesh, w, h);

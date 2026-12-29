@@ -176,9 +176,28 @@ inline void rim(Mesh &m, float W, float H, float hw, float hh, float open) {
          side < 2 ? 2 * hw : r, side < 2 ? r : 2 * hh, {1, 0.76f, 0.3f, 1 - open});
 }
 
-// what sits on top of the cave: title, credit, loading bar, fade-out
+// background behind the 3D title: night sky, stars, square moon, block hills
+inline void night(Mesh &m, float W, float H, float t) {
+  quad(m, 0, 0, W, H * 0.65f, {0.015f, 0.02f, 0.07f}, {0.09f, 0.12f, 0.30f});
+  quad(m, 0, H * 0.65f, W, H * 0.35f, {0.09f, 0.12f, 0.30f}, {0.20f, 0.36f, 0.50f});
+  for (int i = 0; i < 140; ++i) {
+    const float s = 1 + noise(i, 31) * H * 0.004f;
+    rect(m, noise(i, 32) * W, noise(i, 33) * H * 0.7f, s, s, {0.85f, 0.9f, 1, 0.3f + 0.6f * std::fabs(std::sin(t + i))});
+  }
+  const float r = H * 0.09f;
+  rect(m, W * 0.82f - r * 0.2f, H * 0.14f - r * 0.2f, r * 1.4f, r * 1.4f, {0.8f, 0.85f, 1, 0.12f});
+  rect(m, W * 0.82f, H * 0.14f, r, r, {0.93f, 0.94f, 0.86f});
+  const float b = H / 24.f;
+  for (int layer = 0; layer < 2; ++layer)
+    for (int i = 0; i * b < W; ++i) {
+      const float n = std::sin(i * (0.23f + 0.14f * layer) + layer * 2) + std::sin(i * 0.09f + 1);
+      const float top = std::floor((H * (0.73f + 0.11f * layer) - n * H * 0.04f) / b) * b;
+      rect(m, i * b, top, b + 1, H - top, layer ? Colour{0.025f, 0.05f, 0.09f} : Colour{0.06f, 0.11f, 0.20f});
+    }
+}
+
+// what sits on top: credit, loading bar, fade-out
 inline void front(Mesh &m, float W, float H, float since, float open, float leave, float progress) {
-  if (since > 0.9f) title(m, W, H, since - 0.9f);
   if (open >= 1) {
     const float show = easeOut((since - 1.6f) / 0.5f);
     const std::string foot = "DISCORD GG YJSCQJKNMZ";
