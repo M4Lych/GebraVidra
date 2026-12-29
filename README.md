@@ -4,15 +4,11 @@ Dungeons style menus, video backgrounds and DLC for Minecraft Bedrock on
 Android, loaded by [LeviLauncher](https://levimc.org). By **M4Lych**.
 Community: https://discord.gg/YJscqJknMZ
 
-Version 3.9.0-beta (2026-12-29), arm64 only. Not an official Minecraft product.
+Version 3.2.0 (2026-12-28), arm64 only. Not an official Minecraft product.
 
 ## Features
 - Native opening animation
 - Space Play screen (Dreams Menu): worlds as planets, servers, Realms
-- Fast menu startup with delayed WebView preload and background asset/world-list loading
-- Touch camera controls: drag to rotate, pinch/wheel to zoom, two-finger/right-drag to pan
-- Expanded solar-system orbit spacing, planetary classes, moons, asteroid belt and Kuiper belt
-- Galaxy server map with lower-cost layered rendering and broader saved-server discovery
 - Video or photo main menu background with playlist
 - Dungeons style UI (merged over the game's JSON UI)
 - DLC: themes, gacha, packs, worlds, servers
@@ -62,10 +58,3 @@ Rarities: common, rare, epic, legendary. Only ship art you have the right to use
 ## License
 GPL-3.0 with an attribution term, see `LICENSE` and `NOTICE`. UI JSON under
 `override/` and `layouts/` derives from Mojang's files and stays Mojang's.
-
-
-## Update attribution
-- Project maintainer / original author: M4Lych
-- AI-assisted update: ChatGPT (GPT-6)
-- Release: 3.9.0-beta (2026-12-29)
-- Update ID: `GV-20261229-390B-CHATGPT-GPT6-01`

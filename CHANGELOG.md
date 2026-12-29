@@ -1,35 +1,5 @@
 # GVidra changelog
 
-## 3.9.0-beta - 2026-12-29
-- Update ID: `GV-20261229-390B-CHATGPT-GPT6-01`
-- Update attribution: AI-assisted by ChatGPT (GPT-6); original project author/maintainer: M4Lych
-- Restored complete camera interaction: one-finger/mouse drag rotates, pinch or wheel zooms, two-finger/right-drag pans, and on-screen zoom/reset controls work on touch devices
-- Zoom now affects selected worlds, selected servers, Realms, and the overview camera rather than only the overview distance
-- Camera controls support pan/zoom reset when switching menu tabs or reopening the menu
-- Removed the 22 ms frame gate that made 60 Hz devices render at roughly 30 FPS; the render loop now follows the display animation cadence with a capped WebGL pixel ratio
-- Deferred starfield creation and build planet/galaxy buffers in short batches; equivalent planetary classes share cached geometry rather than generating duplicate meshes for every saved world
-- Galaxy point clouds use 1,300 points per shape (down from 2,400) with brighter layered nuclei and spiral arms
-- Expanded the planetary class sequence to Mercury-/Venus-/Earth-/Mars-like terrestrial bodies, Jupiter/Saturn-like giants, Uranus/Neptune-like ice giants and dwarf-planet variants
-- Increased orbit gaps, reduced the visual dominance of the Sun, added varied moon systems and a second outer Kuiper-belt dust ring
-- Improved server galaxy rendering with a brighter nucleus, layered spiral body and fewer points per galaxy for better mobile performance
-- Saved-server parsing now tolerates IPv6-style addresses, legacy/current timestamps, malformed rows, invalid ports and duplicate server entries
-- Re-scans current shared and version-isolated LeviLauncher profiles plus legacy internal/external storage roots; logs missing/inaccessible files, imported rows and the final count that passes HTML validation
-- Reads the Google Play Minecraft server file separately when Android permits access, without mixing those worlds into the active launcher world list
-- WebView preload waits for the first title-screen animation frames to settle, reducing intro/start-screen hitching
-- Close now hides the HTML overlay, waits 90 ms, then sends Back once to return directly from the vanilla Play screen to the title screen
-- World/Realms mesh creation is deferred; the Realms black-hole core no longer gets generated synchronously during its first render frame
-- Validation note: JavaScript syntax, JSON files, shell scripts and ZIP integrity checked; native Android/NDK and on-device WebGL still require a device build/test
-
-## 3.8.0-beta - 2026-12-29
-- Fixed the Dreams menu render loop: initialized frame timing, zoom and background particle data
-- WebView preload no longer builds the same planet system multiple times before the menu is opened
-- The menu appears as soon as the WebView is ready; worlds and thumbnails load asynchronously afterward with a bounded initial payload
-- Planet meshes and the Milky Way texture are generated progressively after the first menu frame; rendering stops while the menu is closed
-- Milky Way background texture is generated in small frame-sized batches instead of blocking WebView startup
-- Added WebGL shader/context checks and a visible fallback message instead of a silent black screen
-- Kept the preloaded WebView hidden until its page and world data are ready
-
-
 ## 3.7.0 - 2026-12-29
 - Servers and Realms each open as their own vanilla screen; Back returns to the GebraVidra menu
 - Built from the game's own play_screen.json

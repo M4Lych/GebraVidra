@@ -1,37 +1,3 @@
-# Panduan GebraVidra 3.9.0-beta
-
-## Pembaruan 3.9.0-beta
-
-### Navigasi kamera menu HTML
-- Seret satu jari / tombol kiri mouse untuk memutar sudut pandang.
-- Cubit dua jari atau gunakan roda mouse untuk zoom in/out.
-- Geser dua jari atau seret tombol kanan mouse untuk memindahkan kamera.
-- Gunakan tombol `+`, `−`, dan `◎` di kanan bawah untuk zoom dan reset.
-- Kontrol berlaku pada Worlds, Servers, dan Realms; zoom juga berlaku saat sebuah objek dipilih.
-
-### Performa dan visual
-- Render berjalan mengikuti refresh display; tidak ada limiter 22 ms yang sebelumnya menurunkan 60 Hz ke sekitar 30 FPS.
-- Resolusi render WebGL dibatasi untuk menekan beban GPU pada Android.
-- Mesh planet dan galaksi dibuat bertahap, dan mesh planet sekelas dipakai bersama untuk menghindari duplikasi.
-- Orbit diperlebar, jarak kamera overview dihitung dari radius sistem, serta ditambah variasi planet, cincin, sabuk asteroid/Kuiper, dan bulan.
-- Tampilan galaksi server mendapat inti lebih terang dan lengan spiral yang lebih padat.
-
-### Daftar server
-- GebraVidra membaca `minecraftpe/external_servers.txt` dari profil `_shared`, profil versi yang terisolasi, dan lokasi legacy LeviLauncher yang masih dapat diakses.
-- Daftar server Google Play Minecraft dibaca sebagai sumber tambahan saja; dunia dari instalasi itu tidak dicampur ke daftar world aktif LeviLauncher.
-- Server unik disatukan berdasarkan alamat dan port. Format timestamp serta alamat IPv6 ditangani saat parsing.
-- Saat tab Servers dibuka, log juga mencatat jumlah server yang lolos validasi HTML. Jika jumlahnya bukan 31, periksa `Download/GVidra/logs/gvidra.log` untuk baris `dreams: read ... saved server rows`, `server list not found`, `cannot open server list`, dan `saved servers passed HTML validation`. Tidak ada akses langsung ke database privat launcher di luar file yang dapat dibaca proses game.
-
-### Alur layar dan attribution
-- Tombol `Close` menyembunyikan HTML, lalu mengirim satu tombol Back setelah jeda singkat agar layar Play vanilla tertutup dan kembali ke Start Screen.
-- Setelah keluar dari world, menu HTML menggunakan kembali WebView yang sudah siap jika Activity game tidak berubah.
-- `CHANGELOG.md` dan `UPDATE_PROVENANCE.md` mencatat model AI, versi, tanggal, serta ID update `GV-20261229-390B-CHATGPT-GPT6-01`. Identitas akun ChatGPT tidak tersedia bagi source project; karena itu yang dicatat adalah model dan ID update, bukan akun.
-
-### Batas validasi
-JavaScript syntax, file JSON, shell scripts, dan ZIP dapat diperiksa dari source. Build native Android, pengujian WebGL pada GPU HP, serta verifikasi bahwa seluruh entri server terbaca wajib diuji di perangkat dan instance LeviLauncher yang digunakan.
-
----
-
 # Panduan perubahan GVidra 3.3.0
 
 Status: **belum di-compile penuh dan belum dicoba di HP.** `splash.cpp` dan `marker.cpp`
