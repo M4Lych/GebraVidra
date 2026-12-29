@@ -1,5 +1,15 @@
 # GVidra changelog
 
+## 3.8.0-beta - 2026-12-29
+- Fixed the Dreams menu render loop: initialized frame timing, zoom and background particle data
+- WebView preload no longer builds the same planet system multiple times before the menu is opened
+- The menu appears as soon as the WebView is ready; worlds and thumbnails load asynchronously afterward with a bounded initial payload
+- Planet meshes and the Milky Way texture are generated progressively after the first menu frame; rendering stops while the menu is closed
+- Milky Way background texture is generated in small frame-sized batches instead of blocking WebView startup
+- Added WebGL shader/context checks and a visible fallback message instead of a silent black screen
+- Kept the preloaded WebView hidden until its page and world data are ready
+
+
 ## 3.7.0 - 2026-12-29
 - Servers and Realms each open as their own vanilla screen; Back returns to the GebraVidra menu
 - Built from the game's own play_screen.json

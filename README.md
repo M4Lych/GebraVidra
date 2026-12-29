@@ -4,11 +4,12 @@ Dungeons style menus, video backgrounds and DLC for Minecraft Bedrock on
 Android, loaded by [LeviLauncher](https://levimc.org). By **M4Lych**.
 Community: https://discord.gg/YJscqJknMZ
 
-Version 3.2.0 (2026-12-28), arm64 only. Not an official Minecraft product.
+Version 3.8.0-beta (2026-12-29), arm64 only. Not an official Minecraft product.
 
 ## Features
 - Native opening animation
 - Space Play screen (Dreams Menu): worlds as planets, servers, Realms
+- Fast menu startup with progressive planet rendering and background world-list loading
 - Video or photo main menu background with playlist
 - Dungeons style UI (merged over the game's JSON UI)
 - DLC: themes, gacha, packs, worlds, servers

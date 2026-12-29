@@ -16,6 +16,7 @@
 #include <csignal>
 #include <cstdarg>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <thread>
@@ -27,7 +28,7 @@ namespace {
 JavaVM *gVm = nullptr;
 int gTimer = -1;
 jobject gActivity = nullptr, gDialog = nullptr, gWeb = nullptr;
-bool gEmbedded = false, gShown = false, gArmed = true, gReady = false;  // gReady: page script runs
+bool gEmbedded = false, gShown = false, gArmed = true, gReady = false, gPendingShow = false;  // page readiness
 int64_t gPressAt = 0;  // when to press a control on the Play screen
 float gPressX = 0.5f, gPressY = 0.5f;  // share of the screen
 int64_t gBackAt = 0, gLinkAt = 0, gGone = 0;  // close the Play screen, then open the link
@@ -36,6 +37,9 @@ int64_t gCheckAt = 0;    // when to verify that the press worked
 std::string gLastTitle;
 std::mutex gPingLock;
 std::string gPingId, gPingText;
+std::mutex gFeedLock;
+std::string gFeedData;
+std::atomic<bool> gFeedBusy{false}, gFeedReady{false};
 
 bool fine(JNIEnv *e) {
   if (!e->ExceptionCheck()) return true;
@@ -165,6 +169,7 @@ int64_t tag(const std::string &dat, char type, const std::string &name, size_t b
 std::string menuData() {
   auto worlds = nlohmann::json::array();
   std::string servers;
+  size_t iconBudget = 2'000'000;  // keep the initial JavaScript payload bounded on large world collections
   for (const auto &root : gameFolders()) {
     std::error_code ec;
     for (fs::directory_iterator it(root / "minecraftWorlds", ec), end; !ec && it != end; it.increment(ec)) {
@@ -176,8 +181,16 @@ std::string menuData() {
                           {"n", name},
                           {"m", tag(dat, 3, "GameType", 4)},
                           {"t", tag(dat, 4, "LastPlayed", 8)}};
-      const std::string icon = slurp(it->path() / "world_icon.jpeg");
-      if (!icon.empty() && icon.size() < 300000) w["i"] = base64(icon);
+      const auto iconPath = it->path() / "world_icon.jpeg";
+      std::error_code iconEc;
+      const auto iconSize = fs::file_size(iconPath, iconEc);
+      if (!iconEc && iconSize > 0 && iconSize <= 120000 && iconSize <= iconBudget) {
+        const std::string icon = slurp(iconPath);
+        if (!icon.empty()) {
+          w["i"] = base64(icon);
+          iconBudget -= icon.size();
+        }
+      }
       worlds.push_back(std::move(w));
     }
     servers += slurp(root / "minecraftpe" / "external_servers.txt") + "\n";
@@ -185,6 +198,45 @@ std::string menuData() {
   logLine("dreams: %zu worlds", worlds.size());
   const nlohmann::json data = {{"w", worlds}, {"s", servers}, {"cf", dreamsConfig()}};
   return data.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+void prepareFeed() {
+  if (gFeedReady.load(std::memory_order_acquire) || gFeedBusy.exchange(true, std::memory_order_acq_rel)) return;
+  try {
+    std::thread([] {
+      std::string data;
+      try { data = menuData(); }
+      catch (const std::exception &ex) {
+        logLine("dreams: failed to read world list: %s", ex.what());
+        data = R"({"w":[],"s":"","cf":"{}"})";
+      }
+      {
+        std::lock_guard lock(gFeedLock);
+        gFeedData = std::move(data);
+      }
+      gFeedReady.store(true, std::memory_order_release);
+      gFeedBusy.store(false, std::memory_order_release);
+    }).detach();
+  } catch (const std::exception &ex) {
+    logLine("dreams: could not start world-list worker: %s", ex.what());
+    {
+      std::lock_guard lock(gFeedLock);
+      gFeedData = R"({"w":[],"s":"","cf":"{}"})";
+    }
+    gFeedReady.store(true, std::memory_order_release);
+    gFeedBusy.store(false, std::memory_order_release);
+  }
+}
+
+bool deliverFeed(JNIEnv *e) {
+  if (!gFeedReady.exchange(false, std::memory_order_acq_rel)) return false;
+  std::string data;
+  {
+    std::lock_guard lock(gFeedLock);
+    data.swap(gFeedData);
+  }
+  js(e, "setW(" + data + ")");
+  return true;
 }
 
 void visible(JNIEnv *e, bool on) { run(e, gWeb, "setVisibility", "(I)V", on ? 0 : 4); }
@@ -199,11 +251,9 @@ void drop(JNIEnv *e) {
     if (*ref) e->DeleteGlobalRef(*ref);
     *ref = nullptr;
   }
-  gShown = gReady = false;
+  gShown = gReady = gPendingShow = false;
   gLastTitle.clear();
 }
-
-void feed(JNIEnv *e) { js(e, "setW(" + menuData() + ");openMenu(0)"); }
 
 bool create(JNIEnv *e, jobject activity) {
   jclass dc = e->FindClass("android/app/Dialog");
@@ -222,6 +272,10 @@ bool create(JNIEnv *e, jobject activity) {
   if (!fine(e) || !web) return false;
   jobject settingsObject = get(e, web, "getSettings", "()Landroid/webkit/WebSettings;");
   run(e, settingsObject, "setJavaScriptEnabled", "(Z)V", JNI_TRUE);
+  run(e, settingsObject, "setDomStorageEnabled", "(Z)V", JNI_TRUE);
+  run(e, settingsObject, "setSupportZoom", "(Z)V", JNI_FALSE);
+  run(e, web, "setOverScrollMode", "(I)V", jint(2));
+  run(e, web, "setVisibility", "(I)V", jint(4));  // keep the preloaded page hidden until its first frame is ready
   run(e, web, "setBackgroundColor", "(I)V", jint(0xff020206));
   std::string page = kDreamsHtml;
   run(e, web, "loadDataWithBaseURL",
@@ -380,8 +434,10 @@ void command(JNIEnv *e, const std::string &c) {
   logLine("dreams command: %.80s", c.c_str());
   if (c == "ready") {
     gReady = true;
-    feed(e);
+    prepareFeed();
     if (!gShown) js(e, "document.body.className='closed'");
+  } else if (rest("error:", v)) {
+    logLine("dreams renderer error: %.180s", v.c_str());
   } else if (c == "close") {
     hide(e);
   } else if (rest("play:", v)) {
@@ -429,24 +485,29 @@ void tick(JNIEnv *e) {
   if (!gWeb && !world && !preload) return;
   jobject activity = currentActivity(e);
   if (gWeb && activity && !e->IsSameObject(activity, gActivity)) drop(e);
-  if (!gWeb) {  // built while the start screen is up, so it opens at once
+  if (!gWeb) {  // construct and load the WebView while the title screen is still open
     if (!activity || !create(e, activity)) return;
-    if (gEmbedded) visible(e, false);
   }
+  if (gReady) deliverFeed(e);  // do not call setW until the new WebView page has defined it
   if (!gShown) {
     if (world) gGone = 0;
     else if (!gGone) gGone = nowMs();
     else if (!gArmed && nowMs() - gGone > 300) {  // left the Play screen
       gArmed = true;
-      if (gReady) {  // fresh world list, ready before it is needed
-        feed(e);
-        js(e, "document.body.className='closed'");
-      }
+      gPendingShow = false;
+      if (gReady) prepareFeed();
     }
     if (world && gArmed) {
-      show(e);
       gArmed = false;
-      if (gReady) js(e, "snap=1;document.body.className=''");
+      if (gReady) {
+        show(e);
+        js(e, "snap=1;openMenu(0)");
+      } else gPendingShow = true;
+    }
+    if (gPendingShow && world && gReady) {
+      gPendingShow = false;
+      show(e);
+      js(e, "snap=1;openMenu(0)");
     }
   }
   std::string title = utf(e, get(e, gWeb, "getTitle", "()Ljava/lang/String;"));

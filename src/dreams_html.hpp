@@ -36,9 +36,24 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0;border-
 </style></head><body><canvas id="c"></canvas><div id="tags"></div><header><b id="title">GebraVidra</b><nav id="tabs"><button class="on">Worlds</button><button>Servers</button><button>Realms</button></nav><button id="back">Close</button></header>
 <input id="q" placeholder="Search"><div id="list"></div><div id="card"></div><div id="foot"><button id="new">+ New World</button><button id="open" style="display:none"></button><button id="shape"></button><button id="fx"></button></div><div id="ret"></div><div id="hud"></div><div id="msg"></div><div id="flash"></div><div id="hit"></div>
 <script>
-let DATA={w:[],s:""};const demo=!DATA;
-if(demo)DATA={w:['Tokyo Racecourse','Race Track 1.5x','My World','Redstone Lab','Frozen Peaks','Nether Outpost','Sky Base',...Array.from({length:17},(_,i)=>'World '+(i+8))].map((n,i)=>({id:'demo'+i,n,m:i%2,t:1798200000-i*86400})),s:'1:Example SMP:play.example.net:19132:0\n2:Friendly Craft:mc.example.org:19132:0\n'};
-const $=s=>document.querySelector(s),cv=$('#c'),gl=cv.getContext('webgl',{alpha:false,antialias:true,powerPreference:'high-performance'});
+let DATA={w:[],s:"",loaded:false},msgNo=0,menuActive=false,renderFailed=false,frameActive=false;
+const demo=false;
+const $=s=>document.querySelector(s),cv=$('#c');
+const gl=cv.getContext('webgl',{alpha:false,antialias:false,powerPreference:'low-power'});
+const send=s=>{document.title=s+'#'+(++msgNo)};
+function showFallback(error){
+ if(renderFailed)return;renderFailed=true;menuActive=false;cv.style.display='none';document.body.className='';
+ const reason=String(error&&error.message||error||'WebGL unavailable').replace(/[^a-zA-Z0-9 _.:()-]/g,' ').slice(0,110);
+ $('#msg').textContent='3D VIEW UNAVAILABLE';$('#msg').style.cssText='position:fixed;left:12px;right:12px;top:48%;bottom:auto;text-align:center;letter-spacing:.12em;font-size:12px;color:#e8eef7';
+ $('#list').textContent='The 3D renderer could not start in this WebView.';
+ window.setW=d=>{DATA=d||{w:[],s:''};DATA.loaded=true};
+ window.openMenu=()=>{document.body.className='';$('#msg').textContent='3D VIEW UNAVAILABLE';};
+ send('error:'+reason);setTimeout(()=>send('ready'),100);
+}
+cv.addEventListener('webglcontextlost',event=>{event.preventDefault();showFallback('WebGL context lost')},false);
+function init3D(){
+ if(!gl){showFallback('WebGL context unavailable');return;}
+ try{
 // each uniform is declared in one shader only: phone GPUs refuse shared uniforms with different precision
 const VS=`attribute vec3 p,n;attribute vec2 u;uniform mat4 M,VP;uniform float PS;varying vec3 N,W;varying vec2 U;void main(){vec4 w=M*vec4(p,1.);W=w.xyz;N=mat3(M)*n;U=u;gl_Position=VP*w;gl_PointSize=PS;}`;
 const FS=`precision mediump float;uniform sampler2D S;uniform int K;uniform vec4 C;uniform vec3 L,E;uniform float T;varying vec3 N,W;varying vec2 U;void main(){vec4 c=C;
@@ -51,8 +66,10 @@ if(K==8){vec3 n=normalize(N);float f=1.-abs(dot(n,normalize(E-W))),d=max(dot(n,n
 if(K==6){c=texture2D(S,U)*C;}
 if(K==3){float f=1.-abs(dot(normalize(N),normalize(E-W)));c.a*=pow(f,3.)*.9;}
 if(K==4){float d=length(U-.5)*2.;c.a*=pow(max(0.,1.-d),2.2);}gl_FragColor=c;}`;
-const pr=gl.createProgram();[[35633,VS],[35632,FS]].forEach(([t,x])=>{const h=gl.createShader(t);gl.shaderSource(h,x);gl.compileShader(h);gl.attachShader(pr,h)});gl.linkProgram(pr);
-if(!gl.getProgramParameter(pr,gl.LINK_STATUS))setTimeout(()=>$('#msg').textContent='3D error: '+gl.getProgramInfoLog(pr),300);gl.useProgram(pr);
+const pr=gl.createProgram();
+if(!pr)throw new Error('WebGL program allocation failed');
+[[35633,VS],[35632,FS]].forEach(([t,x])=>{const h=gl.createShader(t);if(!h)throw new Error('WebGL shader allocation failed');gl.shaderSource(h,x);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h)||'Shader compilation failed');gl.attachShader(pr,h)});
+gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(pr)||'Shader program link failed');gl.useProgram(pr);
 const U={};'M VP PS S K C L E T'.split(' ').forEach(k=>U[k]=gl.getUniformLocation(pr,k));const AT=['p','n','u'].map(k=>gl.getAttribLocation(pr,k));AT.forEach(a=>gl.enableVertexAttribArray(a));gl.enable(gl.DEPTH_TEST);
 const mesh=(a,mode=4)=>{const b=gl.createBuffer();gl.bindBuffer(34962,b);gl.bufferData(34962,new Float32Array(a),35044);return{b,n:a.length/8,mode}};
 function draw(m,M,{k=2,c=[1,1,1,1],t,ps=1}={}){gl.bindBuffer(34962,m.b);[3,3,2].forEach((z,i)=>gl.vertexAttribPointer(AT[i],z,5126,false,32,[0,12,24][i]));if(t)gl.bindTexture(3553,t);gl.uniformMatrix4fv(U.M,false,M);gl.uniform1i(U.K,k);gl.uniform4fv(U.C,c);gl.uniform1f(U.PS,ps);gl.drawArrays(m.mode,0,m.n)}
@@ -66,6 +83,7 @@ const sub=(a,b)=>a.map((v,i)=>v-b[i]),norm=a=>{const l=Math.hypot(...a)||1;retur
 function look(eye,at){const z=norm(sub(eye,at)),x=norm(cross([0,1,0],z)),y=cross(z,x);return{v:new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1]),x,y,z}}
 const persp=(f,a)=>{const t=1/Math.tan(f/2),n=1,F=12000;return new Float32Array([t/a,0,0,0,0,t,0,0,0,0,(F+n)/(n-F),-1,0,0,2*F*n/(n-F),0])};
 const rng=s=>()=>(s=(s*16807)%2147483647)/2147483647;
+const PTS=(()=>{const r=rng(8107);return Array.from({length:90},()=>{let d=[r()-.5,r()-.5,r()-.5],l=Math.hypot(...d)||1;d=d.map(v=>v/l);return{x:r()-.5,y:r()-.5,r:r(),d}})})();
 const sphere=mesh((o=>{const A=48,B=28,v=(i,j)=>{const a=i/A*6.2832,b=j/B*3.14159,x=Math.sin(b)*Math.cos(a),y=Math.cos(b),z=-Math.sin(b)*Math.sin(a);o.push(x,y,z,x,y,z,i/A,j/B)};for(let i=0;i<A;i++)for(let j=0;j<B;j++){v(i,j);v(i,j+1);v(i+1,j+1);v(i,j);v(i+1,j+1);v(i+1,j)}return o})([]));
 const quadM=mesh([[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]].flatMap(([x,y])=>[x,y,0,0,0,1,(x+1)/2,(y+1)/2]));
 // procedural planet maps from 3D value noise, so there is no seam
@@ -109,9 +127,16 @@ const photon=ringOf(130,[[1.06,1.14,15]],51),halo=ringOf(190,[[1.24,1.42,12],[1.
 // solar wind: particles on a shell that is scaled outwards
 const WIND=mesh((o=>{const r=rng(61);for(let k=0;k<420;k++){const a=r()*6.283,y=(r()-.5)*.5,R=.82+r()*.36,q=Math.sqrt(1-y*y);o.push(Math.cos(a)*q*R,y*R,Math.sin(a)*q*R,0,1,0,0,0)}return o})([]),0);
 const NEB=[[-150,45,-170,70,[.25,.35,.9,.16]],[-110,20,-190,55,[.55,.25,.8,.12]],[160,-30,-140,75,[.1,.55,.65,.12]],[40,90,-190,60,[.9,.4,.3,.09]],[20,-70,180,80,[.3,.3,.8,.12]]];
-const SKY=(()=>{const c=document.createElement('canvas');c.width=512;c.height=256;const g=c.getContext('2d'),im=g.createImageData(512,256),N=noise(41),D=noise(87);
-for(let y=0;y<256;y++){const b=y/255*3.14159,Y=Math.cos(b);for(let x=0;x<512;x++){const a=x/512*6.2832,X=Math.sin(b)*Math.cos(a),Z=Math.sin(b)*Math.sin(a),v=N(X*3+7,Y*3+7,Z*3+7),dust=D(X*7+3,Y*7+3,Z*7+3),band=Math.exp(-Math.pow((Y-X*.42)*3.6,2)),m=band*Math.max(0,v-.32)*1.9*(1.25-dust),n=Math.max(0,v-.56)*.8,o=(y*512+x)*4;
-im.data[o]=2+m*120+n*70;im.data[o+1]=3+m*105+n*40;im.data[o+2]=8+m*135+n*170;im.data[o+3]=255}}g.putImageData(im,0,0);return makeTex(c)})();
+const SKY=(()=>{const c=document.createElement('canvas');c.width=c.height=2;const g=c.getContext('2d');g.fillStyle='#030611';g.fillRect(0,0,2,2);return makeTex(c)})();
+let skyBuildStarted=false;
+function buildSkyAsync(){
+ if(skyBuildStarted)return;skyBuildStarted=true;
+ const w=256,h=128,c=document.createElement('canvas');c.width=w;c.height=h;
+ const g=c.getContext('2d'),im=g.createImageData(w,h),N=noise(41),D=noise(87);let y=0;
+ const chunk=()=>{if(!menuActive){skyBuildStarted=false;return}const end=Math.min(h,y+2);for(;y<end;y++){const b=y/(h-1)*3.14159,Y=Math.cos(b);for(let x=0;x<w;x++){const a=x/w*6.2832,X=Math.sin(b)*Math.cos(a),Z=Math.sin(b)*Math.sin(a),v=N(X*3+7,Y*3+7,Z*3+7),dust=D(X*7+3,Y*7+3,Z*7+3),band=Math.exp(-Math.pow((Y-X*.42)*3.6,2)),m=band*Math.max(0,v-.32)*1.9*(1.25-dust),n=Math.max(0,v-.56)*.8,o=(y*w+x)*4;im.data[o]=2+m*120+n*70;im.data[o+1]=3+m*105+n*40;im.data[o+2]=8+m*135+n*170;im.data[o+3]=255}}
+ if(y<h){requestAnimationFrame(chunk);return}g.putImageData(im,0,0);gl.bindTexture(3553,SKY);gl.texImage2D(3553,0,6408,6408,5121,c);gl.texParameteri(3553,10240,9729);gl.texParameteri(3553,10241,9729);gl.texParameteri(3553,10242,10497);gl.texParameteri(3553,10243,33071);
+ };requestAnimationFrame(chunk);
+}
 const stars=[[2600,1,[.75,.8,.9,1],0],[500,1.8,[1,1,1,1],0],[90,3,[.8,.9,1,1],0],[3000,1,[.45,.5,.68,1],1]].map(([n,ps,c,band],i)=>({ps,c,m:mesh((o=>{const r=rng(11+i*7);for(let k=0;k<n;k++){let d=[r()-.5,r()-.5,r()-.5];if(band)d[1]=d[0]*.45+(r()-.5)*(r()-.5)*.35;const l=Math.hypot(...d),R=260;o.push(d[0]/l*R,d[1]/l*R,d[2]/l*R,0,1,0,0,0)}return o})([]),0)}));
 const belt=mesh((o=>{const r=rng(77);for(let k=0;k<900;k++){const a=r()*6.283,R=30+(r()-.5)*2.4;o.push(Math.cos(a)*R,(r()-.5)*.7,Math.sin(a)*R,0,1,0,0,0)}return o})([]),0);
 const circle=mesh((o=>{for(let i=0;i<=128;i++){const a=i/128*6.2832;o.push(Math.cos(a),0,Math.sin(a),0,1,0,0,0)}return o})([]),3);
@@ -129,8 +154,7 @@ else{const R=i%3?.8+(r()-.5)*.2:d*.25;x=Math.cos(a)*R;z=Math.sin(a)*R;y*=.08}
 o.push(x,y,z,0,1,0,0,0)}return GAL[key]=mesh(o,0)}
 const SPOTS=[[-90,20,-40],[330,-90,60],[-430,110,120],[140,160,-330],[-210,-150,300],[470,120,-220],[90,-60,380],[-500,-40,-280],[260,200,260],[-60,230,-520]];
 const disk=mesh((o=>{const P=(a,q)=>{const R=1.35+q*2.4;return[Math.cos(a)*R,0,Math.sin(a)*R,0,1,0,a/6.2832,q]};for(let i=0;i<128;i++){const a=i/128*6.2832,b=(i+1)/128*6.2832;for(const p of[[a,0],[a,1],[b,1],[a,0],[b,1],[b,0]])o.push(...P(...p))}return o})([]));
-var snap=1;let G=0,page=0,sys=[],sel=null,lines=[],yaw=.5,pitch=.55,cam=[0,60,90],aim=[0,0,0],state='idle',t0=0,now=0,msgNo=0,swap=0;
-const send=s=>{document.title=s+'#'+(++msgNo)};
+var snap=1;let G=0,page=0,sys=[],sel=null,lines=[],planetQueue=[],yaw=.5,pitch=.55,cam=[0,60,90],aim=[0,0,0],state='idle',t0=0,now=0,swap=0,zoom=1,last=0;
 const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))%9973,7);
 const match=n=>n.toLowerCase().includes($('#q').value.trim().toLowerCase());
 const worlds=()=>[...DATA.w].filter(w=>match(w.n)).sort((a,b)=>b.t-a.t).map(w=>({kind:'world',name:w.n,id:w.id,icon:w.i,info:(['Survival','Creative','Adventure'][w.m]||'Spectator')+' mode',when:w.t}));
@@ -138,12 +162,13 @@ const saved=()=>DATA.s.split('\n').map(x=>x.trim().split(':')).filter(x=>x.lengt
 function row(box,label,fn,on){const d=document.createElement('div');d.textContent=label;if(on)d.className='on';d.onclick=fn;box.append(d);return d}
 function head4(box,t){const h=document.createElement('h4');h.textContent=t;box.append(h)}
 const maxR=()=>Math.max(0,...sys.map(s=>s.r||0));
-function build(){$('#tags').innerHTML='';const list=$('#list');list.innerHTML='';lines=[];sys=[];
+function build(){$('#tags').innerHTML='';const list=$('#list');list.innerHTML='';lines=[];sys=[];planetQueue=[];
 if(G==0){const all=worlds(),sunR=54*CFG.sunSize,gap=CFG.orbitSpacing;
 const KINDS=[['Rocky dwarf',2,4],['Desert planet',4,1],['Ocean world',4.4,0],['Red planet',2.9,2],['Gas giant',22,9],['Ringed giant',18,10],['Ice giant',10,11],['Ice giant',9.4,11],['Nether world',6,7],['End world',3.2,8],['Frozen planet',5,3],['Lush planet',7.5,0],['Super ocean',12,5],['Ringed desert',8,1]];
-let edge=sunR*1.25;sys=[{kind:'create',name:'Create New World',info:'The sun of your system',r:0,size:sunR,vox:planet(3,6,29),sun:1},...all.map((it,i)=>{const k=hash(it.id),[label,base,type]=KINDS[i<8?i:(k+i)%KINDS.length],size=Math.min(sunR*.7,base*(i<8?1:.75+k%6*.1)),rings=type==10||label=='Ringed desert',ext=size*(rings?2.4:1.2);
-const r=edge+ext+(10+i*1.2+(i==4?34:0))*gap;edge=r+ext;return{...it,label,r,size,rings,a:i*2.4+1,sp:90/Math.pow(r,1.5),vox:planet(k%18,type,size>7?19:11),moon:!rings&&(size>7||k%4==0),atm:ATM[type],clouds:type==0||type==5?planet(k%5,0,size>7?21:13,true):null}})];
-head4(list,all.length+' worlds');all.forEach(w=>row(list,w.name,()=>select(sys.find(s=>s.id==w.id)),sel&&sel.id==w.id))}
+let edge=sunR*1.25;sys=[{kind:'create',name:'Create New World',info:'The sun of your system',r:0,size:sunR,vox:null,meshSeed:3,meshType:6,meshN:25,cloudSeed:null,cloudN:0,sun:1},...all.map((it,i)=>{const k=hash(it.id),[label,base,type]=KINDS[i<8?i:(k+i)%KINDS.length],size=Math.min(sunR*.7,base*(i<8?1:.75+k%6*.1)),rings=type==10||label=='Ringed desert',ext=size*(rings?2.4:1.2);
+const r=edge+ext+(10+i*1.2+(i==4?34:0))*gap;edge=r+ext;return{...it,label,r,size,rings,a:i*2.4+1,sp:90/Math.pow(r,1.5),vox:null,meshSeed:k%18,meshType:type,meshN:size>7?15:11,cloudSeed:type==0||type==5?k%5:null,cloudN:size>7?17:13,moon:!rings&&(size>7||k%4==0),atm:ATM[type],clouds:null}})];
+planetQueue=sys.filter(s=>s.kind=='world'||s.sun);
+head4(list,DATA.loaded?all.length+' worlds':'Loading worlds…');all.forEach(w=>row(list,w.name,()=>select(sys.find(s=>s.id==w.id)),sel&&sel.id==w.id))}
 if(G==1){let n=0;for(const[title,items]of[['Featured',FEATURED.filter(f=>match(f[0])).map(([name,h])=>({kind:'server',name,id:h+':19132',info:'Featured server'}))],['Saved',saved().filter(x=>match(x.name))]]){head4(list,title);if(!items.length)row(list,'No saved servers yet',()=>{});
 items.forEach(it=>{const k=hash(it.id),m=n++,p=SPOTS[m]||[((k*37+m*211)%1100)-550,((k*13+m*97)%400)-200,((k*53+m*149)%1100)-550];const g={...it,star:1,galaxy:1,size:[95,60,130,75,110,55,85,65,100,70][m%10],pos:p,mesh:galaxyMesh(m),tilt:((k+m*5)%9-4)*.2,hue:k%6};sys.push(g);row(list,it.name,()=>select(g))})}}
 if(G==2){sys=[{kind:'realms',name:'Minecraft Realms',info:'Join with an invite code',r:0,size:6,vox:planet(21,5,15),rings:1,moon:1,atm:[.6,.5,1]}];head4(list,'Realms');row(list,'Join by invite code',()=>select(sys[0]))}
@@ -164,7 +189,7 @@ function addServer(){unselect();const c=panel('Add Server','Saved to your Minecr
 action(c,'Save',()=>{const nm=n.value.replace(/[#|:]/g,'').trim(),ad=a.value.replace(/[^\w.-]/g,''),pt=p.value.replace(/\D/g,'')||'19132';if(!nm||!ad)return(nm?a:n).focus();send('add:'+nm+'|'+ad+':'+pt);if(demo){DATA.s+='9:'+nm+':'+ad+':'+pt+':0\n';unselect()}else away()},1);action(c,'Close',unselect)}
 function unselect(){sel=null;$('#card').style.display='none';build()}
 let cmd='';function go(x){cmd=x;const s=sel;$('#card').style.display='none';if(/^(play|server):/.test(x)){send(x);away()}else{send(x);if(demo){$('#msg').textContent='Opens in Minecraft';setTimeout(home,1200)}else away()}}
-function away(){home();document.body.className='closed'}
+function away(){menuActive=false;sel=null;$('#card').style.display='none';$('#msg').textContent='';document.body.className='closed'}
 function arrive(){state='warp';t0=now;$('#msg').textContent='Entering '+sel.name}
 function home(){state='idle';sel=null;$('#card').style.display='none';document.body.classList.remove('busy');$('#msg').textContent='';$('#flash').style.opacity=0;build()}
 function close_(){away();send('close')}
@@ -172,14 +197,14 @@ const labels=()=>{$('#shape').textContent=CUBIC?'Planets: Cube':'Planets: Sphere
 const prefs=()=>{CFG.planetShape=CUBIC?'cube':'sphere';CFG.effects=FX;labels();build();send('config:'+JSON.stringify(CFG))};
 $('#shape').onclick=()=>{CUBIC=1-CUBIC;sel=null;$('#card').style.display='none';prefs()};$('#fx').onclick=()=>{FX=(FX+1)%3;prefs()};labels();
 window.setInfo=(addr,t)=>{const m=$('#motd');if(!m||!sel||sel.id!=addr)return;const f=t.split(';'),clean=x=>(x||'').replace(/\u00a7./g,'');m.textContent=f.length>5?clean(f[1])+(f[7]?' \u2014 '+clean(f[7]):'')+' \u00b7 '+f[4]+'/'+f[5]+' players \u00b7 '+f[3]:'The server did not answer.'};
-window.setW=d=>{DATA=d;if(d.cf){try{applyCfg(JSON.parse(d.cf));labels()}catch(e){send('log:config.json is not valid JSON')}}build();};
-window.openMenu=g=>{document.body.className='';snap=1;G=g||0;page=0;tabs();home();cam=[0,60,90]};
+window.setW=d=>{DATA=d||{w:[],s:''};DATA.loaded=true;if(DATA.cf){try{applyCfg(JSON.parse(DATA.cf));labels()}catch(e){send('log:config.json is not valid JSON')}}if(menuActive)build();};
+window.openMenu=g=>{document.body.className='';menuActive=true;snap=1;G=g||0;page=0;tabs();home();cam=[0,60,90];buildSkyAsync();if(!frameActive){frameActive=true;requestAnimationFrame(frame)}};
 function tabs(){$('#open').style.display=G?'':'none';$('#open').textContent=G==1?'Open Servers':'Open Realms';[...$('#tabs').children].forEach((b,i)=>b.classList.toggle('on',i==G));$('#title').textContent=['GebraVidra','Servers','Realms'][G];$('#new').textContent=['+ New World','+ Add Server','Join by Code'][G]}
 [...$('#tabs').children].forEach((b,i)=>b.onclick=()=>{if(i==G)return;G=i;page=0;sel=null;$('#card').style.display='none';tabs();build();cam=[cam[0]+40,cam[1]+20,cam[2]+40]});
 $('#q').oninput=()=>{page=0;sel=null;$('#card').style.display='none';build()};
 $('#new').onclick=()=>G==1?addServer():G==0?go('tap:create'):select(sys[0]);$('#back').onclick=close_;$('#open').onclick=()=>{send(G==1?'tap:servers':'tap:realms');away()};
-function frame(ms){requestAnimationFrame(frame);if(document.body.className=='closed')return;now=ms/1000;const dt=Math.min(.05,now-last);last=now;
-const W=innerWidth,H=innerHeight,d=Math.min(devicePixelRatio,2);if(cv.width!=(W*d|0)){cv.width=W*d;cv.height=H*d}gl.viewport(0,0,cv.width,cv.height);
+function frame(ms){if(renderFailed||!menuActive){frameActive=false;return}requestAnimationFrame(frame);try{now=ms/1000;const dt=Math.min(.05,now-last);last=now;
+const W=Math.max(1,innerWidth),H=Math.max(1,innerHeight),d=Math.min(devicePixelRatio||1,2),pw=Math.max(1,W*d|0),ph=Math.max(1,H*d|0);if(cv.width!=pw||cv.height!=ph){cv.width=pw;cv.height=ph}gl.viewport(0,0,cv.width,cv.height);
 gl.clearColor(.006,.008,.016,1);gl.clear(16640);const P=persp(.8,W/H),k=now-t0;
 sys.forEach(s=>{if(s.star)return;if(s.r){if(state=='idle'&&s!==sel)s.a+=s.sp*dt*CFG.motionSpeed;s.pos=[Math.cos(s.a)*s.r,0,Math.sin(s.a)*s.r]}else s.pos=[0,0,0]});
 const space=state=='warp'||state=='ready'||state=='spawn',Z=[Math.min(440,Math.max(200,maxR()*2+60)),720,52][G]*zoom;
@@ -204,7 +229,7 @@ if(G==0){for(const s of sys)if(s.r)draw(circle,T(0,0,0,s.r),{c:[...(s.atm||[.55,
 for(const l of lines)draw(l,I(),{c:[.55,.75,1,.45]});gl.disable(3042);
 for(const s of sys){if(s.star&&!s.galaxy){const tw=1+Math.sin(now*2+hash(s.id))*.12;glow(s.pos,1.7*tw,[.5,.7,1,.85]);draw(sphere,T(...s.pos,.26),{c:[1,1,1,1]});continue}
 if(s.galaxy){drawGalaxy(s);continue}if(s.kind=='realms'){drawHole(s);continue}
-const M=chain(T(...s.pos,s.size),R(2,s.r?.3:0),R(1,now*(s.r?.25:.06)));draw(s.vox,M,{k:s.sun?1:0,t:ATLAS});
+const M=chain(T(...s.pos,s.size),R(2,s.r?.3:0),R(1,now*(s.r?.25:.06)));draw(s.vox||sphere,M,{k:s.vox?(s.sun?1:0):2,t:s.vox?ATLAS:undefined,c:s.vox?[1,1,1,1]:[.2,.28,.42,1]});
 gl.enable(3042);gl.blendFunc(770,771);if(s.clouds)draw(s.clouds,chain(T(...s.pos,s.size),R(2,.3),R(1,now*.4)),{k:0,t:ATLAS,c:[1,1,1,.95]});
 gl.blendFunc(770,1);gl.depthMask(false);if(s.atm&&!s.sun&&!CUBIC)draw(sphere,chain(T(...s.pos,s.size*1.22)),{k:8,c:[...s.atm,1]});gl.depthMask(true);gl.disable(3042);
 if(s.rings)draw(blockRing,chain(T(...s.pos,s.size),R(0,.35),R(1,now*.15)),{k:0,t:ATLAS});
@@ -230,7 +255,13 @@ $('#msg').textContent=k<2.4?'Spawning':'';$('#flash').style.opacity=k>3.25||Math
 const used=[];$('#hud').textContent=(G==0?sys.length-1+' PLANETS':G==1?sys.length+' GALAXIES':'1 SINGULARITY')+' \u00b7 ZOOM '+(1/zoom).toFixed(1)+'x \u00b7 LIVE';
 {const r=$('#ret'),on=sel&&sel.sc&&state=='idle';r.style.display=on?'block':'none';if(on){const z=Math.max(24,sel.sc[2]*1.45);r.style.width=r.style.height=z*2+'px';r.style.left=sel.sc[0]-z+'px';r.style.top=sel.sc[1]-z+'px'}}
 for(const s of sys){const p=s.pos,v=[0,1,2,3].map(i=>VP[i]*p[0]+VP[4+i]*p[1]+VP[8+i]*p[2]+VP[12+i]),ok=v[3]>0&&!space;s.sc=ok?[(v[0]/v[3]+1)*W/2,(1-v[1]/v[3])*H/2,(s.galaxy?s.size*.3:s.star?.6:s.size)/v[3]*P[5]*H/2]:null;
-const show=CFG.showLabels&&ok&&state=='idle'&&(!sel||s===sel)&&s.sc[0]>160;const lx=show?s.sc[0]+s.sc[2]*.75:0,free=show&&(s===sel||!used.some(([x,y,w])=>lx<x+w&&x<lx+s.tag.offsetWidth&&Math.abs(y-s.sc[1])<16));if(free)used.push([lx,s.sc[1],s.tag.offsetWidth]);s.tag.style.display=show?'':'none';s.tag.style.opacity=free?1:0;s.tag.style.pointerEvents=free?'':'none';if(show){s.tag.style.left=s.sc[0]+s.sc[2]*.75+'px';s.tag.style.top=s.sc[1]+'px'}}}
-build();if(!demo)document.body.className='closed';requestAnimationFrame(frame);send('ready');
+const show=CFG.showLabels&&ok&&state=='idle'&&(!sel||s===sel)&&s.sc[0]>160;const lx=show?s.sc[0]+s.sc[2]*.75:0,free=show&&(s===sel||!used.some(([x,y,w])=>lx<x+w&&x<lx+s.tag.offsetWidth&&Math.abs(y-s.sc[1])<16));if(free)used.push([lx,s.sc[1],s.tag.offsetWidth]);s.tag.style.display=show?'':'none';s.tag.style.opacity=free?1:0;s.tag.style.pointerEvents=free?'':'none';if(show){s.tag.style.left=s.sc[0]+s.sc[2]*.75+'px';s.tag.style.top=s.sc[1]+'px'}}
+// Keep the first visible frame lightweight; build at most one planet mesh after each draw.
+if(planetQueue.length){const s=planetQueue.shift();if(!s.vox)s.vox=planet(s.meshSeed,s.meshType,s.meshN);if(s.cloudSeed!==null)s.clouds=planet(s.cloudSeed,0,s.cloudN,true)}
+}catch(error){showFallback(error)}}
+document.body.className='closed';send('ready');
+ }catch(error){showFallback(error)}
+}
+init3D();
 </script></body></html>
 )DMENU";
