@@ -559,9 +559,9 @@ void tick(JNIEnv *e) {
       js(e, "snap=1;openMenu(0)");
     }
   }
-  std::string isTitle = utf(e, get(e, gWeb, "getTitle", "()Ljava/lang/String;"));
-  const size_t mark = isTitle.rfind('#');
-  if (mark != std::string::npos && isTitle != gLastTitle) {
+  std::string title = utf(e, get(e, gWeb, "getTitle", "()Ljava/lang/String;"));
+  const size_t mark = title.rfind('#');
+  if (mark != std::string::npos && title != gLastTitle) {
     gLastTitle = title;
     command(e, title.substr(0, mark));
   }
