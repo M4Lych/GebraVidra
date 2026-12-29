@@ -67,7 +67,7 @@ inline void text(Mesh &m, float x, float y, float unit, const std::string &s, Co
 }
 
 // ---- the opening animation -----------------------------------------------
-// Act 1: letter tiles tumble into the studio mark on a plain colour.
+// Act 1: the video (splash.cpp).
 // Act 2: a square window opens onto a lava cave and the title falls in.
 // t: seconds since start, leave: 0..1 fade-out, progress: loading bar.
 inline float noise(int i, float k) {
@@ -146,33 +146,8 @@ inline void cave(Mesh &m, float W, float H, float t) {
   }
 }
 
-inline void studio(Mesh &m, float W, float H, float t) {
-  quad(m, 0, 0, W, H, {0.04f, 0.36f, 0.50f}, {0.03f, 0.29f, 0.43f});
-  const std::string name = "GebraVidra";
-  const float unit = std::min(W / 60.f, H / 26.f);
-  const float left = (W - textWidth(name, unit)) / 2, cy = H * 0.47f;
-  for (int i = 0; i < 6; ++i) {
-    const float k = easeOut((t - 0.15f - i * 0.17f) / 1.1f);
-    if (k <= 0) continue;
-    const float cx = left + (i * 6 + 2.5f) * unit;
-    const float angle = (1 - k) * (1 + int(noise(i, 2) * 3)) * 1.5708f * (i % 2 ? -1 : 1);
-    const bool locked = k > 0.93f;
-    const char shown = locked ? name[i] : "XHZEKNTVAWMY"[(int(t * 11) + i * 5) % 12];
-    const float grow = 1 + (1 - k) * 0.5f;
-    if (!locked) turned(m, cx, cy, -2.5f * unit * grow, -3.5f * unit * grow, 5 * unit * grow, 7 * unit * grow, angle, {1, 1, 1, 0.22f});
-    if (const uint8_t *g = glyph(shown))
-      for (int col = 0; col < 5; ++col)
-        for (int row = 0; row < 7; ++row)
-          if (g[col] >> row & 1)
-            turned(m, cx, cy, (col - 2.5f) * unit * grow, (row - 3.5f) * unit * grow, unit * grow + 0.5f, unit * grow + 0.5f, angle, {1, 1, 1, std::min(1.f, k * 2)});
-  }
-  const std::string by = "By M4Lych";
-  const float small = unit * 0.3f;
-  text(m, (W - textWidth(by, small)) / 2, cy + unit * 5.2f, small, by, {1, 1, 1, easeOut((t - 1.7f) / 0.5f)});
-}
-
 inline void title(Mesh &m, float W, float H, float t) {
-  const std::string name = "GebraVidra";
+  const std::string name = "GEBRAVIDRA";
   const float unit = std::min(W / 62.f, H / 24.f);
   const float left = (W - textWidth(name, unit)) / 2, top = H * 0.13f;
   int n = 0;
@@ -206,7 +181,7 @@ inline void front(Mesh &m, float W, float H, float since, float open, float leav
   if (since > 0.9f) title(m, W, H, since - 0.9f);
   if (open >= 1) {
     const float show = easeOut((since - 1.6f) / 0.5f);
-    const std::string foot = "Discord.gg/YJscqJknMZ";
+    const std::string foot = "DISCORD GG YJSCQJKNMZ";
     const float small = H / 300.f;
     text(m, (W - textWidth(foot, small)) / 2, H * 0.885f, small, foot, {0.85f, 0.87f, 0.95f, show * 0.85f});
     const std::string by = "BY M4LYCH";
@@ -218,29 +193,6 @@ inline void front(Mesh &m, float W, float H, float since, float open, float leav
   }
   if (leave > 0) rect(m, 0, 0, W, H, {0, 0, 0, leave});
 }
-
-// the original animation, used when the video cannot be decoded
-inline void intro(Mesh &m, float W, float H, float t, float leave, float progress) {
-  constexpr float kOpen = 3.0f, kWindow = 0.75f;
-  const float open = (t - kOpen) / kWindow;
-  if (open < 1) studio(m, W, H, t);
-  if (open > 0) {
-    if (open >= 1) {
-      cave(m, W, H, t - kOpen);
-    } else {  // the window: draw the cave, then repaint the studio colour around it
-      cave(m, W, H, t - kOpen);
-      const float e = open * open, hw = W * 0.55f * e, hh = H * 0.55f * e;
-      const Colour c{0.035f, 0.32f, 0.46f};
-      rect(m, 0, 0, W, H / 2 - hh, c);
-      rect(m, 0, H / 2 + hh, W, H / 2 - hh, c);
-      rect(m, 0, H / 2 - hh, W / 2 - hw, hh * 2, c);
-      rect(m, W / 2 + hw, H / 2 - hh, W / 2 - hw, hh * 2, c);
-      rim(m, W, H, hw, hh, open);
-    }
-  }
-  front(m, W, H, t - kOpen, open, leave, progress);
-}
-
 
 // ---- the world picker: space around one big planet -------------------------
 struct V3 { float x, y, z; };

@@ -1,5 +1,10 @@
 # GVidra changelog
 
+## 3.3.1 - 2026-12-29
+- Fixed include order that stopped splash.cpp from compiling
+- Old letter animation removed; video pauses with the game instead of skipping
+- Create New retries the game's button
+
 ## 3.3.0 - 2026-12-29
 - Modified from GVidra 3.2.0 by M4Lych
 - Video loading screen, built into libGVidra.so (assets/splash.mp4)

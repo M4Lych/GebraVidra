@@ -30,6 +30,8 @@ jobject gActivity = nullptr, gDialog = nullptr, gWeb = nullptr;
 bool gShown = false, gArmed = true, gReady = false;  // gReady: page script runs
 int gAway = 0;
 bool gCreating = false;  // waiting to press Create New World
+int gAttempt = 0;
+int64_t gCheckAt = 0;    // when to verify that the press worked
 std::string gLastTitle;
 std::mutex gPingLock;
 std::string gPingId, gPingText;
@@ -123,7 +125,7 @@ void toast(JNIEnv *e, const char *text) {
   jobject t = e->CallStaticObjectMethod(
       c, e->GetStaticMethodID(c, "makeText",
                               "(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;"),
-      gActivity, e->NewStringUTF(text), 1);
+      currentActivity(e), e->NewStringUTF(text), 1);
   if (fine(e)) run(e, t, "show", "()V");
 }
 void js(JNIEnv *e, const std::string &code) {
@@ -283,7 +285,7 @@ void tapThread(float x, float y) {
 
 // Surface pixels to screen pixels, then tap.
 bool press(JNIEnv *e, const ButtonSpot &spot) {
-  jobject window = get(e, gActivity, "getWindow", "()Landroid/view/Window;");
+  jobject window = get(e, currentActivity(e), "getWindow", "()Landroid/view/Window;");
   jobject decor = get(e, window, "getDecorView", "()Landroid/view/View;");
   if (!decor) return false;
   jmethodID width = method(e, decor, "getWidth", "()I"), height = method(e, decor, "getHeight", "()I");
@@ -347,8 +349,10 @@ void command(JNIEnv *e, const std::string &c) {
     if (at != std::string::npos)
       link(e, "minecraft://connect/?serverUrl=" + v.substr(0, at) + "&serverPort=" + v.substr(at + 1));
   } else if (c == "tap:create") {
-    hide(e);  // show the game again, then press its own button
-    findCreateButton();
+    drop(e);  // remove the WebView completely, then press the game's own button
+    gAttempt = 0;
+    gCheckAt = 0;
+    findCreateButton(0);
     gCreating = true;
   } else if (c == "tap:realms") {
     hide(e);
@@ -375,7 +379,20 @@ void tick(JNIEnv *e) {
     const int state = pollCreateButton(spot);
     if (state != 0) {
       gCreating = false;
-      if (state < 0 || !press(e, spot)) toast(e, "Tap Create New");  // old behaviour
+      if (state > 0) press(e, spot);
+      gCheckAt = nowMs() + 1500;
+    }
+  }
+  if (gCheckAt && nowMs() > gCheckAt) {
+    gCheckAt = 0;
+    if (worldScreenOpen()) {  // still on the Play screen: try again
+      if (++gAttempt < 3) {
+        findCreateButton(gAttempt);
+        gCreating = true;
+      } else {
+        toast(e, "Create New: tombol tidak ditemukan");
+        logLine("dreams: create button could not be pressed");
+      }
     }
   }
   const bool world = settings().space && worldScreenOpen();

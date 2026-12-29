@@ -9,6 +9,6 @@ bool worldScreenOpen();
 
 // Where the game's "Create New World" button is, in surface pixels from the top.
 struct ButtonSpot { float x, y, surfaceW, surfaceH; };
-void findCreateButton();                  // start looking (any thread)
+void findCreateButton(int attempt);       // start looking; each attempt taps elsewhere
 int pollCreateButton(ButtonSpot &spot);   // 0 still looking, 1 found, -1 not there
 }  // namespace gvidra

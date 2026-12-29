@@ -18,7 +18,7 @@ std::atomic<int64_t> gStart{0}, gWorlds{0};
 std::atomic<int64_t> gAsk{0};  // when the search started, 0 = idle
 std::mutex gSpotLock;
 ButtonSpot gSpot{};
-int gSpotState = -1;
+int gSpotState = -1, gAttempt = 0;
 
 // The dot's colour tells how the button is laid out next to it (see assets.cpp).
 struct Box { int count = 0, x0 = 1 << 30, x1 = 0, y0 = 1 << 30, y1 = 0; };
@@ -60,7 +60,9 @@ void searchCreate(int w, int h) {
     if (b.count < 4) continue;
     const float unit = (b.x1 - b.x0) / 4.f;  // the dot is 4 UI units wide
     const float cx = (b.x0 + b.x1) / 2.f, cy = (b.y0 + b.y1) / 2.f;
-    if (k == 0) gSpot = {b.x0 + 14 * unit, b.y0 + 14 * unit, float(w), float(h)};       // dot on the corner
+    static const float corner[3][2] = {{14, 14}, {40, 12}, {7, 7}};
+    if (k == 0) gSpot = {b.x0 + corner[gAttempt][0] * unit, b.y0 + corner[gAttempt][1] * unit,
+                         float(w), float(h)};  // dot on the corner
     else if (k == 1) gSpot = {cx, b.y1 + 14 * unit, float(w), float(h)};                // dot above
     else gSpot = {b.x1 + 14 * unit, cy, float(w), float(h)};                            // dot on the left
     gSpotState = 1;
@@ -76,8 +78,9 @@ void searchCreate(int w, int h) {
 }
 }  // namespace
 
-void findCreateButton() {
+void findCreateButton(int attempt) {
   std::lock_guard g(gSpotLock);
+  gAttempt = std::clamp(attempt, 0, 2);
   gSpotState = 0;
   gAsk = nowMs();
 }

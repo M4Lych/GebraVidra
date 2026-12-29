@@ -13,11 +13,10 @@
 namespace gvidra {
 namespace {
 constexpr int64_t kBurst = 600, kReveal = 650, kRipple = 420;
-// seconds of the first act: how long the video stays / the old studio animation
-constexpr float kVideoSeconds = 5.0f, kStudioSeconds = 3.0f;
+constexpr float kVideoSeconds = 5.0f;  // how long the video stays
 constexpr float kWindowSeconds = 0.75f;  // the square window that opens afterwards
 std::atomic<bool> gActive{false};
-int64_t gStart = 0, gOut = 0;  // GL thread
+int64_t gOut = 0;  // GL thread
 std::atomic<int64_t> gReveal{0};
 
 struct Tap { float x, y; int64_t at; };
@@ -53,7 +52,7 @@ void startTouch() {
   registered = true;
 }
 void beginIntro() {
-  gStart = gOut = 0;
+  gOut = 0;
   gActive = true;
   startSplash();
 }
@@ -62,12 +61,9 @@ bool introActive() { return gActive; }
 void drawIntroFrame(int w, int h, bool menuReady) {
   if (!gActive) return;
   const int64_t now = nowMs();
-  if (!gStart) gStart = now;
-  const int64_t age = now - gStart;
   playSplash();
-  const bool video = !splashFailed();
-  const float firstAct = video ? kVideoSeconds : kStudioSeconds;
-  const int64_t minimum = int64_t(firstAct * 1000) + 4200;
+  const int64_t age = splashTime();
+  const int64_t minimum = int64_t(kVideoSeconds * 1000) + 4200;
   // leave once the menu is ready (or clearly never going to be recognised)
   if (!gOut && age >= minimum && (menuReady || age > 25000)) gOut = now;
   const float burst = gOut ? std::min(1.f, float(now - gOut) / kBurst) : 0.f;
@@ -82,23 +78,26 @@ void drawIntroFrame(int w, int h, bool menuReady) {
   const float progress = gOut ? 1.f : std::min(0.92f, 1.f - std::exp(-seconds / 4.f));
   static scene::Mesh mesh;
   mesh.clear();
-  if (!video) {
-    scene::intro(mesh, float(w), float(h), seconds, burst, progress);
-    drawMesh(mesh, w, h);
-    return;
-  }
   const float since = seconds - kVideoSeconds, open = since / kWindowSeconds;
+  const auto pink = [&] {  // the video's background colour
+    mesh.clear();
+    scene::rect(mesh, 0, 0, float(w), float(h), {1.f, 0.188f, 0.341f});
+    drawMesh(mesh, w, h);
+    mesh.clear();
+  };
   if (open <= 0) {  // act 1: the video, full screen
-    if (!drawSplash(w, h, 0, 0)) {  // decoder still warming up: the video's pink
-      scene::rect(mesh, 0, 0, float(w), float(h), {1.f, 0.188f, 0.341f});
-      drawMesh(mesh, w, h);
+    if (splashFailed()) {
+      pink();
+      drawStill(w, h);
+    } else if (!drawSplash(w, h, 0, 0)) {
+      pink();  // decoder still warming up
     }
     return;
   }
   scene::cave(mesh, float(w), float(h), since);
   drawMesh(mesh, w, h);
   mesh.clear();
-  if (open < 1) {  // the video's last picture around the growing window
+  if (open < 1 && !splashFailed()) {  // the video's last picture around the window
     const float e = open * open, hw = w * 0.55f * e, hh = h * 0.55f * e;
     drawSplash(w, h, std::max(1.f, hw), std::max(1.f, hh));
     scene::rim(mesh, float(w), float(h), hw, hh, open);

@@ -1,10 +1,11 @@
 #include "splash.hpp"
 #include "common.hpp"
+#include "overlay.hpp"
+#include "stb_image.h"  // implementation is in player.cpp
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
-
-#include <GLES3/gl3.h>
+#include <GLES3/gl31.h>
 #include <GLES2/gl2ext.h>
 #include <aaudio/AAudio.h>
 #include <android/hardware_buffer.h>
@@ -27,17 +28,29 @@ __asm__(".pushsection .rodata\n"
         "gv_splash_begin:\n"
         ".incbin \"" GVIDRA_SPLASH "\"\n"
         "gv_splash_end:\n"
+        ".balign 16\n"
+        ".global gv_still_begin\n.hidden gv_still_begin\n"
+        ".global gv_still_end\n.hidden gv_still_end\n"
+        "gv_still_begin:\n"
+        ".incbin \"" GVIDRA_STILL "\"\n"
+        "gv_still_end:\n"
         ".popsection\n");
-extern "C" const unsigned char gv_splash_begin[], gv_splash_end[];
+extern "C" const unsigned char gv_splash_begin[], gv_splash_end[], gv_still_begin[], gv_still_end[];
 
 namespace gvidra {
 namespace {
 // ---- settings you may want to change ------------------------------------
 constexpr bool kSound = true;           // false = silent loading screen
-constexpr int64_t kGiveUpMs = 1500;     // no picture by then: use the old animation
+constexpr int64_t kGiveUpMs = 5000;     // no video by then: show its last picture instead
 
 std::atomic<bool> gQuit{false}, gFailed{false};
-std::atomic<int64_t> gGo{0};  // 0 until the first frame is drawn
+// Playback position in ms. It only moves while frames are being drawn, so a
+// stall of the loading game pauses the video instead of skipping it.
+std::atomic<int64_t> gClock{0};
+std::atomic<bool> gStarted{false};  // the first picture is on screen
+int64_t gLast = 0, gWaited = 0;     // GL thread
+GLuint gStill = 0;
+int gStillW = 0, gStillH = 0;
 std::thread gVideo, gAudio;
 
 // GL thread only
@@ -129,7 +142,7 @@ void videoThread(ANativeWindow *window) {
     if (out < 0) continue;
     // the first picture goes out at once, the rest wait for their time
     while (shownFirst && !gQuit &&
-           (!gGo || nowMs() - gGo < info.presentationTimeUs / 1000))
+           (!gStarted || gClock < info.presentationTimeUs / 1000))
       usleep(3000);
     const bool picture = info.size > 0;
     AMediaCodec_releaseOutputBuffer(t.codec, out, picture && !gQuit);
@@ -167,7 +180,7 @@ void audioThread() {
     AMediaCodec_releaseOutputBuffer(t.codec, out, false);
     if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) break;
   }
-  while (!gQuit && !gGo) usleep(3000);
+  while (!gQuit && !gFailed && !gStarted) usleep(3000);
   if (gQuit || gFailed || pcm.empty() || channels <= 0) return;
 
   AAudioStreamBuilder *builder = nullptr;
@@ -182,6 +195,8 @@ void audioThread() {
     const size_t frames = pcm.size() / channels;
     size_t done = 0;
     while (!gQuit && !gFailed && done < frames) {
+      // stay with the picture: never more than a quarter second ahead
+      if (int64_t(done) * 1000 / rate > gClock + 250) { usleep(5000); continue; }
       const auto n = AAudioStream_write(stream, pcm.data() + done * channels,
                                         int32_t(std::min<size_t>(960, frames - done)), 100000000);
       if (n < 0) break;
@@ -275,7 +290,9 @@ void takeFrame() {
 void startSplash() {
   gQuit = false;
   gFailed = false;
-  gGo = 0;
+  gStarted = false;
+  gClock = 0;
+  gLast = gWaited = 0;
   ANativeWindow *window = nullptr;
   // same size as the video, so it is never scaled down while decoding
   if (AImageReader_newWithUsage(2560, 1440, AIMAGE_FORMAT_PRIVATE,
@@ -289,15 +306,41 @@ void startSplash() {
 }
 
 void playSplash() {
-  if (!gGo) gGo = nowMs();
+  const int64_t now = nowMs();
+  const int64_t step = gLast ? std::min<int64_t>(now - gLast, 100) : 0;
+  gLast = now;
+  if (gStarted || gFailed) {
+    gClock += step;
+  } else if ((gWaited += step) > kGiveUpMs) {
+    gFailed = true;
+    logLine("splash: no video picture, showing the still image");
+  }
 }
 
-bool splashFailed() {
-  if (!gFailed && gGo && !gImage && nowMs() - gGo > kGiveUpMs) {
-    gFailed = true;
-    logLine("splash: no picture, using the old animation");
+int64_t splashTime() { return gClock; }
+bool splashFailed() { return gFailed; }
+
+void drawStill(int width, int height) {
+  if (!gStill) {
+    int channels = 0;
+    stbi_uc *pixels = stbi_load_from_memory(gv_still_begin, int(gv_still_end - gv_still_begin),
+                                            &gStillW, &gStillH, &channels, 4);
+    if (!pixels) return;
+    GLint texture = 0, unpack = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    glGenTextures(1, &gStill);
+    glBindTexture(GL_TEXTURE_2D, gStill);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, gStillW, gStillH, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    glBindTexture(GL_TEXTURE_2D, GLuint(texture));
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, GLuint(unpack));
+    stbi_image_free(pixels);
   }
-  return gFailed;
+  const float k = std::min(float(width) / gStillW, float(height) / gStillH);
+  const float w = gStillW * k, h = gStillH * k;
+  drawImage(gStill, (width - w) / 2, (height - h) / 2, w, h, width, height);
 }
 
 bool drawSplash(int width, int height, float holeX, float holeY) {
@@ -319,6 +362,7 @@ bool drawSplash(int width, int height, float holeX, float holeY) {
   for (int i = 0; i < 5; ++i) { on[i] = glIsEnabled(caps[i]); glDisable(caps[i]); }
 
   takeFrame();
+  if (gImage) gStarted = true;
   if (!gProgram) {
     gProgram = build();
     glGenVertexArrays(1, &gVao);
@@ -385,11 +429,12 @@ void stopSplash() {
   if (gTexture) glDeleteTextures(1, &gTexture);
   if (gProgram) glDeleteProgram(gProgram);
   if (gVao) glDeleteVertexArrays(1, &gVao);
-  gTexture = gProgram = gVao = 0;
+  if (gStill) glDeleteTextures(1, &gStill);
+  gTexture = gProgram = gVao = gStill = 0;
 }
 
 void resetSplash() {
-  gProgram = gTexture = gVao = 0;
+  gProgram = gTexture = gVao = gStill = 0;
   gEgl = EGL_NO_IMAGE_KHR;
 }
 }  // namespace gvidra

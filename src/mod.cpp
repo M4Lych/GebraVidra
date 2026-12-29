@@ -72,7 +72,7 @@ public:
       const auto file = mSelf.getModDir() / "override" / "textures" / "ui" / old;
       if (std::filesystem::remove(file, ec)) gvidra::logLine("removed old button skin %s", old);
     }
-    gvidra::logLine("GVidra 3.3.0 (2026-12-29) - (c) 2026 M4Lych");
+    gvidra::logLine("GVidra 3.3.1 (2026-12-29) - (c) 2026 M4Lych");
     return true;
   }
   bool enable() {
