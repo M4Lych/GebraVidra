@@ -2,14 +2,12 @@
   "type": "preload-native",
   "name": "GVidra",
   "author": "M4Lych",
-  "version": "2.8.0",
-  "description": "Dungeons style menus, video backgrounds and theme packs. Updated 2026-12-25.",
+  "version": "3.3.0",
+  "description": "Dungeons style menus, video backgrounds, DLC and more. Updated 2026-12-25.",
   "entry": "libGVidra.so",
   "icon": "icon.png",
   "overwrite_files": [
     "icon.png"
   ],
-  "overwrite_folders": [
-    "cosmetics"
-  ]
+  "overwrite_folders": []
 }

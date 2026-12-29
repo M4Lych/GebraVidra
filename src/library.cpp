@@ -1,9 +1,8 @@
 // Settings file, video library (playlist, import, delete) and Mod Menu pages.
 #include "common.hpp"
-#include "fco.hpp"
-#include "cosmetics.hpp"
+#include "dreams.hpp"
 #include "platform.hpp"
-#include "theme.hpp"
+#include "dlc.hpp"
 
 #include <nlohmann/json.hpp>
 #include <pl/ModMenu.hpp>
@@ -40,7 +39,7 @@ std::vector<std::string> gListed;  // file names behind the menu's numbers
 
 fs::path packDir() {
   std::lock_guard g(settings().textLock);
-  return settings().pack.empty() ? fs::path() : gDir / "themes" / settings().pack;
+  return settings().pack.empty() ? fs::path() : gDir / "dlc" / settings().pack;
 }
 // The theme pack's folder wins when it has something to show.
 fs::path assetDir(const char *sub) {
@@ -51,7 +50,6 @@ fs::path assetDir(const char *sub) {
 }
 fs::path videoDir() { return assetDir("video/menu"); }
 fs::path imageDir() { return assetDir("image"); }
-fs::path loadingFile() { return assetDir("video/loading.mp4"); }
 
 std::string extensionOf(const fs::path &p) {
   auto e = p.extension().string();
@@ -98,7 +96,7 @@ void save() {
   {
     std::lock_guard g(s.textLock);
     j["GVidra"] = s.single;
-    j["theme_pack"] = s.pack;
+    j["dlc"] = s.pack;
     j["queue"] = {{"selected", s.chosen}, {"sequence", s.order}, {"random", s.shuffle.load()}};
   }
   j["backdrop"] = {{"active", s.enabled.load()},
@@ -114,12 +112,18 @@ void save() {
                    {"tempo", s.speed.load()},
                    {"frame_cap", s.maxFps.load()},
                    {"photo_time", s.imageSeconds.load()}};
-  j["audio"] = {{"menu", s.sound.load()}, {"loading", s.loadingSound.load()}, {"level", s.volume.load()}};
-  j["loading"] = {{"active", s.loading.load()}};
+  j["audio"] = {{"menu", s.sound.load()}, {"level", s.volume.load()}};
+  j["intro"] = {{"active", s.loading.load()}};
   j["interface"] = {{"dungeon_theme", s.theme.load()}, {"tap_effect", s.tapEffect.load()},
                     {"new_layouts", s.layouts.load()}, {"embers", s.embers.load()}};
   j["shader"] = {{"world", s.shader.load()}, {"power", s.shaderPower.load()}, {"glow", s.glow.load()},
                  {"corners", s.vignette.load()}, {"crisp", s.crisp.load()}, {"mood", s.warmth.load()}};
+  j["worlds"] = {{"space", s.space.load()}, {"planet", s.planetCube ? "cube" : "sphere"}};
+  {
+    std::lock_guard text(s.textLock);
+    const auto d = nlohmann::json::parse(s.dreams, nullptr, false);
+    if (d.is_object()) j["dreams"] = d;
+  }
   j["horizon"] = {{"no_fog", s.noFog.load()}, {"view_chunks", s.viewChunks.load()}};
   j["advanced"] = {{"decoder", s.cpuOnly ? "cpu" : "auto"}, {"debug", s.debug.load()}};
   std::ofstream(gConfig, std::ios::trunc) << j.dump(2) << '\n';
@@ -169,8 +173,8 @@ void load() {
                                    ? j["GVidra"].get<std::string>() : "";
     if (single != s.single || order != s.order || chosen != s.chosen || show != s.show) ++s.revision;
     s.single = single;
-    const std::string pack = j.contains("theme_pack") && j["theme_pack"].is_string()
-                                 ? j["theme_pack"].get<std::string>() : "";
+    const std::string pack = j.contains("dlc") && j["dlc"].is_string()
+                                 ? j["dlc"].get<std::string>() : "";
     if (pack != s.pack) ++s.revision;
     s.pack = pack.find('/') == std::string::npos && pack != ".." ? pack : "";
     s.order = std::move(order);
@@ -193,9 +197,8 @@ void load() {
   s.maxFps = int(num("backdrop", "frame_cap", 60));
   s.imageSeconds = int(num("backdrop", "photo_time", 10));
   s.sound = flag("audio", "menu", false);
-  s.loadingSound = flag("audio", "loading", true);
   s.volume = int(num("audio", "level", 50));
-  s.loading = flag("loading", "active", true);
+  s.loading = flag("intro", "active", true);
   s.theme = flag("interface", "dungeon_theme", true);
   s.tapEffect = int(num("interface", "tap_effect", 2));
   s.layouts = flag("interface", "new_layouts", true);
@@ -207,6 +210,12 @@ void load() {
   s.crisp = int(num("shader", "crisp", 30));
   s.warmth = int(num("shader", "mood", 50));
   s.noFog = flag("horizon", "no_fog", true);
+  if (j.contains("dreams")) {
+    std::lock_guard text(s.textLock);
+    s.dreams = j["dreams"].dump();
+  }
+  s.space = flag("worlds", "space", true);
+  s.planetCube = text("worlds", "planet") == "cube";
   s.viewChunks = int(num("horizon", "view_chunks", 0));
   s.cpuOnly = text("advanced", "decoder") == "cpu";
   s.debug = flag("advanced", "debug", false);
@@ -252,21 +261,21 @@ Picker picker() {
 void onPicked(bool ok, const char *path, const char *name, const char *error, void *kind) {
   if (!ok || !path) return logLine("import cancelled: %s", error ? error : "");
   const fs::path file = fs::path(name && *name ? name : path).filename();
-  const int what = int(reinterpret_cast<intptr_t>(kind));  // 0 video, 1 photo, 2 loading, 3 theme
+  const int what = int(reinterpret_cast<intptr_t>(kind));  // 0 video, 1 photo, 3 DLC
   if (what == 3) {
     auto id = file.stem().string();
     if (extensionOf(file) != ".zip" || id.empty() || id[0] == '.')
-      return logLine("theme import needs a .zip file");
-    if (importTheme(path, gDir, id)) gStale = nowMs();
+      return logLine("DLC import needs a .zip file");
+    if (importDlc(path, gDir, id)) gStale = nowMs();
     return;
   }
   if (what == 1 ? !isPhoto(file) : !isVideo(file))
     return logLine("import: %s is not a supported type", file.c_str());
-  const fs::path to = what == 2 ? loadingFile() : (what == 1 ? imageDir() : videoDir()) / file;
+  const fs::path to = (what == 1 ? imageDir() : videoDir()) / file;
   std::error_code ec;
   fs::copy_file(path, to, fs::copy_options::overwrite_existing, ec);
   logLine("import %s: %s", file.c_str(), ec ? ec.message().c_str() : "done");
-  if (!ec && what != 2) {
+  if (!ec) {
     {
       std::lock_guard g(settings().textLock);
       if (!settings().chosen.empty()) settings().chosen.insert(file.string());
@@ -287,8 +296,9 @@ void publishMenu() {
       gListed.push_back(f.filename().string());
 
   ConfigSchemaBuilder b;
-  b.category("packs", "Theme packs").category("library", "Library").category("screen", "Background").category("sound", "Sound")
-      .category("loading", "Loading").category("shader", "Shader").category("theme", "Interface").category("cosmetics", "Cosmetics").category("horizon", "Horizon")
+  b.category("packs", "DLC").category("library", "Library").category("screen", "Background")
+      .category("sound", "Sound").category("shader", "Shader").category("theme", "Interface")
+      .category("horizon", "Horizon").category("worlds", "World screen")
       .defaultCategory("library");
   auto node = [&](const char *id, const char *tab, const char *title, ConfigControlTypeV2 type) {
     ConfigNodeV2 n;
@@ -334,9 +344,9 @@ void publishMenu() {
   };
 
   {
-    auto n = node("pack", "packs", "Active theme pack", ConfigControlTypeV2::Choice);
+    auto n = node("pack", "packs", "Active DLC", ConfigControlTypeV2::Choice);
     n.choiceStyle = ConfigChoiceStyleV2::Dropdown;
-    n.description = "Videos change at once; menus and colours after a restart";
+    n.description = "Restart the game to apply menus, gacha and game content";
     n.options.push_back({"0", "Default (Dungeons)"});
     std::string active;
     {
@@ -344,17 +354,17 @@ void publishMenu() {
       active = s.pack;
     }
     int selected = 0, i = 1;
-    for (const auto &name : listThemes(gDir)) {
+    for (const auto &name : listDlc(gDir)) {
       if (name == active) selected = i;
       n.options.push_back({std::to_string(i++), name});
     }
     value(n, std::to_string(selected));
     b.node(n);
-    if (picker()) button("add_pack", "packs", "Install a theme pack (.zip)");
+    if (picker()) button("add_pack", "packs", "Install a DLC (.zip)");
     button("discord", "packs", "Join the GVidra Discord");
     if (s.safeMode) {
       auto info = node("safe", "packs", "Safe mode is on", ConfigControlTypeV2::Info);
-      info.description = "The last two starts did not finish, so theme, shader and loading video are off for now.";
+      info.description = "The last two starts did not finish, so DLC, theme, shader and intro are off for now.";
       b.node(info);
     }
   }
@@ -411,11 +421,7 @@ void publishMenu() {
   button("reset", "screen", "Reset background settings");
 
   toggle("sound", "sound", "Menu video sound", s.sound);
-  toggle("loading_sound", "sound", "Loading video sound", s.loadingSound);
   slider("volume", "sound", "Volume", s.volume, 0, 100, "%");
-
-  toggle("loading", "loading", "Loading screen video", s.loading, "Plays to the end, then fades into the menu");
-  if (picker()) button("add_loading", "loading", "Choose loading video");
 
   toggle("shader", "shader", "Dungeon light shader", s.shader, "Also colours the HUD and in-world menus");
   slider("power", "shader", "Strength", s.shaderPower, 0, 100, "%");
@@ -427,39 +433,11 @@ void publishMenu() {
   choice("tap_effect", "theme", "Tap animation", {"Off", "Menus", "Everywhere"}, s.tapEffect);
   toggle("layouts", "theme", "New screen layouts", s.layouts, "Crafting, inventory, play, loading and death screens. Restart to apply");
   toggle("embers", "theme", "Floating embers in menus", s.embers);
+  toggle("loading", "theme", "Opening animation", s.loading);
   toggle("theme", "theme", "Dungeons style menus", s.theme, "Restart the game to apply");
 
-  {
-    const FcoState fco = fcoState();
-    auto info = node("fco_info", "theme", "ForceCloseOreUI", ConfigControlTypeV2::Info);
-    info.description = fco.found
-        ? std::to_string(fco.json) + " of " + std::to_string(fco.total) +
-              " screens use the GVidra-styled JSON UI. Restart after changing."
-        : "Not found. Install ForceCloseOreUI, start the game once, then reopen this menu.";
-    b.node(info);
-    if (fco.found) {
-      button("fco_gvidra", "theme", "Use GVidra style on all screens");
-      button("fco_ore", "theme", "Give Ore UI screens back");
-    }
-    static const char *const ids[6] = {"cos_head", "cos_face", "cos_chest", "cos_back", "cos_arms", "cos_feet"};
-    static const char *const titles[6] = {"Head", "Face", "Chest", "Back", "Arms", "Feet"};
-    for (int c = 0; c < 6; ++c) {
-      auto n = node(ids[c], "cosmetics", titles[c], ConfigControlTypeV2::Choice);
-      n.choiceStyle = ConfigChoiceStyleV2::Dropdown;
-      n.options.push_back({"0", "None"});
-      const auto names = cosmeticNames(c);
-      int selected = 0;
-      for (size_t i = 0; i < names.size(); ++i) {
-        n.options.push_back({std::to_string(i + 1), names[i]});
-        if (names[i] == chosenCosmetic(c)) selected = int(i + 1);
-      }
-      value(n, std::to_string(selected));
-      b.node(n);
-    }
-    auto help = node("cos_info", "cosmetics", "How it works", ConfigControlTypeV2::Info);
-    help.description = "Only you see these. Also in the pause menu. Restart the game to apply.";
-    b.node(help);
-  }
+  toggle("space", "worlds", "Dreams space Play screen", s.space, "Restart the game to apply");
+  choice("planet", "worlds", "Planet shape", {"Sphere", "Cube"}, s.planetCube ? 1 : 0);
   toggle("no_fog", "horizon", "Remove distance fog", s.noFog, "Restart the game to apply");
   slider("view_chunks", "horizon", "Render distance (0 = game setting)", s.viewChunks, 0, 64, " chunks");
   {
@@ -479,24 +457,10 @@ void setOption(const std::string &key, const std::string &value) {
     if (picker())
       picker()(what == 1 ? "image/*" : what == 3 ? "application/zip" : "video/*", onPicked, reinterpret_cast<void *>(intptr_t(what)));
   };
-  if (key == "fco_gvidra" || key == "fco_ore") {
-    fcoSetAll(key == "fco_ore");
-    gStale = nowMs();
-    return;
-  }
-  if (key.rfind("cos_", 0) == 0) {
-    for (int c = 0; c < 6; ++c)
-      if (key.substr(4) == kCategories[c]) {
-        const auto names = cosmeticNames(c);
-        chooseCosmetic(c, n > 0 && n <= int(names.size()) ? names[n - 1] : "");
-      }
-    gStale = nowMs();
-    return;
-  }
   if (key == "discord") return openLink("https://discord.gg/YJscqJknMZ");
   if (key == "add_pack") return pick(3);
   if (key == "pack") {
-    const auto themes = listThemes(gDir);
+    const auto themes = listDlc(gDir);
     {
       std::lock_guard cfg(gConfigLock);
       std::lock_guard g(s.textLock);
@@ -509,7 +473,6 @@ void setOption(const std::string &key, const std::string &value) {
   }
   if (key == "add_video") return pick(0);
   if (key == "add_photo") return pick(1);
-  if (key == "add_loading") return pick(2);
   if (key.rfind("v:", 0) == 0 || key == "order") {
     std::lock_guard cfg(gConfigLock);
     std::lock_guard g(s.textLock);
@@ -541,7 +504,6 @@ void setOption(const std::string &key, const std::string &value) {
   else if (key == "speed_percent") s.speed = n / 100.f;
   else if (key == "max_fps") s.maxFps = n;
   else if (key == "sound") s.sound = flag;
-  else if (key == "loading_sound") s.loadingSound = flag;
   else if (key == "volume") s.volume = n;
   else if (key == "loading") s.loading = flag;
   else if (key == "shader") s.shader = flag;
@@ -552,6 +514,8 @@ void setOption(const std::string &key, const std::string &value) {
   else if (key == "crisp") s.crisp = n;
   else if (key == "theme") s.theme = flag;
   else if (key == "no_fog") s.noFog = flag;
+  else if (key == "space") s.space = flag;
+  else if (key == "planet") s.planetCube = n == 1;
   else if (key == "view_chunks") s.viewChunks = n;
   else if (key == "tap_effect") s.tapEffect = n;
   else if (key == "layouts") s.layouts = flag;
@@ -588,12 +552,6 @@ void registerMenu() {
 }  // namespace
 
 fs::path activePack() { return packDir(); }
-
-fs::path introClip() {
-  std::error_code ec;
-  if (settings().safeMode || !settings().loading || !fs::is_regular_file(loadingFile(), ec)) return {};
-  return loadingFile();
-}
 
 std::vector<fs::path> playlist() {
   Settings &s = settings();
@@ -637,6 +595,27 @@ void reloadConfigIfChanged() {
   logLine("config.json reloaded");
 }
 
+std::string dreamsConfig() {
+  Settings &s = settings();
+  std::lock_guard text(s.textLock);
+  auto d = nlohmann::json::parse(s.dreams, nullptr, false);
+  if (!d.is_object()) d = nlohmann::json::object();
+  d["planetShape"] = s.planetCube ? "cube" : "sphere";
+  return d.dump();
+}
+
+void setDreamsConfig(const std::string &json) {
+  const auto d = nlohmann::json::parse(json, nullptr, false);
+  if (!d.is_object()) return;
+  Settings &s = settings();
+  {
+    std::lock_guard text(s.textLock);
+    s.dreams = d.dump();
+  }
+  s.planetCube = d.value("planetShape", std::string("sphere")) == "cube";
+  save();
+}
+
 void startLibrary(const fs::path &modDir, const std::string &modId) {
   gDir = modDir;
   gModId = modId;
@@ -645,16 +624,13 @@ void startLibrary(const fs::path &modDir, const std::string &modId) {
   fs::create_directories(imageDir(), ec);
   fs::create_directories(gDir / "config", ec);
   migrateFolders();
+  if (fs::exists(gDir / "themes", ec) && !fs::exists(gDir / "dlc", ec)) fs::rename(gDir / "themes", gDir / "dlc", ec);
+  fs::create_directories(gDir / "dlc", ec);
   gConfig = gDir / "config" / "config.json";
   gListed.clear();
   load();
   save();
-  fcoLocate(gDir);
   registerMenu();
-  {
-    const FcoState fco = fcoState();
-    logLine("ForceCloseOreUI config: %s (%d/%d JSON)", fco.found ? "found" : "not found", fco.json, fco.total);
-  }
   logLine("assets: %s (%zu files)", (gDir / "assets").c_str(), library().size());
 }
 

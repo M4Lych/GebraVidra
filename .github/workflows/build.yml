@@ -1,0 +1,31 @@
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  levipack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Compile
+        run: tools/build.sh
+      - name: Package
+        env:
+          SIGNING_KEY: ${{ secrets.GVIDRA_SIGNING_KEY }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
+            export GVIDRA_KEY="$RUNNER_TEMP/key.pem"
+          fi
+          tools/package.sh
+          rm -f "$RUNNER_TEMP/key.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GVidra-levipack
+          path: out/*.levipack
+          if-no-files-found: error

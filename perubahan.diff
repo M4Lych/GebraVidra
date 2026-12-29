@@ -1,0 +1,949 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index b243b55..23ba9ce 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,10 @@
+ # GVidra changelog
+ 
++## 3.3.0 - 2026-12-29
++- Modified from GVidra 3.2.0 by M4Lych
++- Video loading screen, built into libGVidra.so (assets/splash.mp4)
++- Dreams menu: Create New World presses the game's create_new_world_button
++
+ ## 3.2.0 (2026-12-28)
+ - Play screen: the Dreams Menu 0.16 page, built into libGVidra.so
+ - Create New and featured servers use the game's own screens
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 57f946e..b7594e5 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -9,7 +9,9 @@ FetchContent_Declare(preloader_android
+ FetchContent_MakeAvailable(preloader_android)
+ add_library(GVidra SHARED src/mod.cpp src/assets.cpp src/render.cpp src/player.cpp
+   src/library.cpp src/intro.cpp src/shader.cpp src/overlay.cpp src/gacha.cpp
+-  src/dlc.cpp src/gamefiles.cpp src/platform.cpp src/horizon.cpp src/marker.cpp src/dreams.cpp)
++  src/dlc.cpp src/gamefiles.cpp src/platform.cpp src/horizon.cpp src/marker.cpp src/dreams.cpp src/splash.cpp)
++target_compile_definitions(GVidra PRIVATE GVIDRA_SPLASH="${CMAKE_CURRENT_SOURCE_DIR}/assets/splash.mp4")
++set_source_files_properties(src/splash.cpp PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/splash.mp4)
+ target_compile_options(GVidra PRIVATE -O3 -Wall -fvisibility=hidden)
+ target_include_directories(GVidra SYSTEM PRIVATE third_party)
+-target_link_libraries(GVidra PRIVATE z android nlohmann_json::nlohmann_json preloader log EGL GLESv3 mediandk)
++target_link_libraries(GVidra PRIVATE z android nlohmann_json::nlohmann_json preloader log EGL GLESv3 mediandk aaudio)
+diff --git a/manifest.json b/manifest.json
+index 136ebdf..8918ade 100644
+--- a/manifest.json
++++ b/manifest.json
+@@ -2,7 +2,7 @@
+   "type": "preload-native",
+   "name": "GVidra",
+   "author": "M4Lych",
+-  "version": "3.2.0",
++  "version": "3.3.0",
+   "description": "Dungeons style menus, video backgrounds, DLC and more. Updated 2026-12-25.",
+   "entry": "libGVidra.so",
+   "icon": "icon.png",
+diff --git a/src/assets.cpp b/src/assets.cpp
+index 998b9dd..289e611 100644
+--- a/src/assets.cpp
++++ b/src/assets.cpp
+@@ -104,6 +104,45 @@ std::string addMarker(const std::string &text, const char *screen, int r, int g,
+   return text;
+ }
+ 
++// A dot next to every use of the game's create_new_world_button, so the Dreams
++// menu can find the real button and press it (marker.cpp).
++int markCreate(nlohmann::ordered_json &node) {
++  int found = 0;
++  if (node.is_object()) {
++    auto controls = node.find("controls");
++    if (controls != node.end() && controls->is_array())
++      for (size_t i = 0; i < controls->size(); ++i) {
++        const auto &c = (*controls)[i];
++        if (!c.is_object() || c.empty()) continue;
++        const std::string key = c.begin().key();
++        if (key.substr(0, key.find('@')) != "create_new_world_button" && !key.ends_with(".create_new_world_button"))
++          continue;
++        const bool stack = node.value("type", std::string()) == "stack_panel" || node.contains("orientation");
++        const bool row = stack && node.value("orientation", std::string("vertical")) == "horizontal";
++        const int r = !stack || row ? 201 : 19, g = !stack || !row ? 110 : 19, b = !stack ? 19 : row ? 60 : 201;
++        const nlohmann::ordered_json colour = {r / 255.0, g / 255.0, b / 255.0, 1.0};
++        nlohmann::ordered_json dot = {{"type", "custom"}, {"renderer", "gradient_renderer"},
++                                      {"color1", colour}, {"color2", colour}, {"size", {4, 4}}, {"layer", 60}};
++        if (!stack) { dot["anchor_from"] = "top_left"; dot["anchor_to"] = "top_left"; }
++        // in a stack the dot goes before the button, in a panel after it
++        controls->insert(controls->begin() + (stack ? i : i + 1),
++                         nlohmann::ordered_json{{"gv_create_marker", dot}});
++        ++found;
++        break;
++      }
++  }
++  if (node.is_structured())
++    for (auto &child : node) found += markCreate(child);
++  return found;
++}
++std::string addCreateMarker(const std::string &text) {
++  auto j = nlohmann::ordered_json::parse(plain(text), nullptr, false, true);
++  if (!j.is_object()) return text;
++  const int n = markCreate(j);
++  logLine("create button marked: %d", n);
++  return n ? j.dump() : text;
++}
++
+ uint32_t u32(const char *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+ void put32(std::string &s, size_t at, uint32_t v) { memcpy(s.data() + at, &v, 4); }
+ 
+@@ -158,7 +197,8 @@ Data patchArchive(std::string_view in, const std::string &folder, bool fog = fal
+     if (it == gUi.end()) return false;
+     content = merge(content, it->second);
+     if (name == "start_screen.json") content = addMarker(content, "start_screen_content", 201, 19, 140);
+-    if (name == "play_screen.json" && settings().space) content = addMarker(content, "play_screen_content", 19, 201, 87);
++    if (name == "play_screen.json" && settings().space)
++      content = addCreateMarker(addMarker(content, "play_screen_content", 19, 201, 87));
+     logLine("archive entry replaced: %s", name.c_str());
+     return true;
+   }, {});
+diff --git a/src/dreams.cpp b/src/dreams.cpp
+index cc329ba..f87841e 100644
+--- a/src/dreams.cpp
++++ b/src/dreams.cpp
+@@ -29,6 +29,7 @@ int gTimer = -1;
+ jobject gActivity = nullptr, gDialog = nullptr, gWeb = nullptr;
+ bool gShown = false, gArmed = true, gReady = false;  // gReady: page script runs
+ int gAway = 0;
++bool gCreating = false;  // waiting to press Create New World
+ std::string gLastTitle;
+ std::mutex gPingLock;
+ std::string gPingId, gPingText;
+@@ -256,6 +257,48 @@ std::string encode(JNIEnv *e, const std::string &s) {
+   return fine(e) ? utf(e, r) : std::string();
+ }
+ 
++// A real touch on our own window. Must not run on the main thread.
++void tapThread(float x, float y) {
++  JNIEnv *e = nullptr;
++  if (gVm->AttachCurrentThread(&e, nullptr) != JNI_OK) return;
++  jclass clock = e->FindClass("android/os/SystemClock");
++  jclass motion = e->FindClass("android/view/MotionEvent");
++  jclass inst = e->FindClass("android/app/Instrumentation");
++  jobject instrumentation = e->NewObject(inst, e->GetMethodID(inst, "<init>", "()V"));
++  jmethodID uptime = e->GetStaticMethodID(clock, "uptimeMillis", "()J");
++  jmethodID obtain = e->GetStaticMethodID(motion, "obtain", "(JJIFFI)Landroid/view/MotionEvent;");
++  jmethodID source = e->GetMethodID(motion, "setSource", "(I)V");
++  jmethodID send = e->GetMethodID(inst, "sendPointerSync", "(Landroid/view/MotionEvent;)V");
++  const jlong down = e->CallStaticLongMethod(clock, uptime);
++  for (jint action = 0; action <= 1 && fine(e); ++action) {  // 0 down, 1 up
++    if (action) usleep(70000);
++    jobject event = e->CallStaticObjectMethod(motion, obtain, down, e->CallStaticLongMethod(clock, uptime),
++                                              action, x, y, 0);
++    e->CallVoidMethod(event, source, 0x1002);  // touchscreen
++    e->CallVoidMethod(instrumentation, send, event);
++    if (!fine(e)) logLine("dreams: the tap was refused");
++  }
++  gVm->DetachCurrentThread();
++}
++
++// Surface pixels to screen pixels, then tap.
++bool press(JNIEnv *e, const ButtonSpot &spot) {
++  jobject window = get(e, gActivity, "getWindow", "()Landroid/view/Window;");
++  jobject decor = get(e, window, "getDecorView", "()Landroid/view/View;");
++  if (!decor) return false;
++  jmethodID width = method(e, decor, "getWidth", "()I"), height = method(e, decor, "getHeight", "()I");
++  jmethodID location = method(e, decor, "getLocationOnScreen", "([I)V");
++  if (!width || !height || !location) return false;
++  const int w = e->CallIntMethod(decor, width), h = e->CallIntMethod(decor, height);
++  jintArray at = e->NewIntArray(2);
++  e->CallVoidMethod(decor, location, at);
++  jint pos[2] = {0, 0};
++  e->GetIntArrayRegion(at, 0, 2, pos);
++  if (!fine(e) || w <= 0 || h <= 0 || spot.surfaceW <= 0 || spot.surfaceH <= 0) return false;
++  std::thread(tapThread, pos[0] + spot.x * w / spot.surfaceW, pos[1] + spot.y * h / spot.surfaceH).detach();
++  return true;
++}
++
+ // Bedrock "unconnected ping": the server answers with its own MOTD.
+ void ping(std::string id) {
+   std::string reply;
+@@ -303,9 +346,10 @@ void command(JNIEnv *e, const std::string &c) {
+     const size_t at = v.rfind(':');
+     if (at != std::string::npos)
+       link(e, "minecraft://connect/?serverUrl=" + v.substr(0, at) + "&serverPort=" + v.substr(at + 1));
+-  } else if (c == "tap:play") {
+-    hide(e);
+-    toast(e, "Tap Create New");
++  } else if (c == "tap:create") {
++    hide(e);  // show the game again, then press its own button
++    findCreateButton();
++    gCreating = true;
+   } else if (c == "tap:realms") {
+     hide(e);
+     toast(e, "Tap the Realms tab");
+@@ -326,6 +370,14 @@ void command(JNIEnv *e, const std::string &c) {
+ }
+ 
+ void tick(JNIEnv *e) {
++  if (gCreating) {
++    ButtonSpot spot;
++    const int state = pollCreateButton(spot);
++    if (state != 0) {
++      gCreating = false;
++      if (state < 0 || !press(e, spot)) toast(e, "Tap Create New");  // old behaviour
++    }
++  }
+   const bool world = settings().space && worldScreenOpen();
+   if (!gShown) {
+     gAway = world ? 0 : gAway + 1;
+diff --git a/src/dreams_html.hpp b/src/dreams_html.hpp
+index bc735ad..980ae2d 100644
+--- a/src/dreams_html.hpp
++++ b/src/dreams_html.hpp
+@@ -156,7 +156,7 @@ if(s.kind=='world'&&s.icon){const im=el('img','',c);im.src='data:image/jpeg;base
+ if(s.kind=='world'){const t=el('dl','',c);for(const[a,b]of[['Class',s.label],['Diameter',(s.size*2874|0).toLocaleString('en-US')+' km'],['Orbit',(s.r/134).toFixed(2)+' AU'],['Period',Math.round(365*Math.pow(s.r/134,1.5)).toLocaleString('en-US')+' d']]){el('dt',a,t);el('dd',b,t)}}
+ if(s.kind=='server'){el('p',s.info=='Featured server'?'Details and joining are handled by the game\u2019s Servers tab.':'A server from your saved list.',c);el('p',s.id,c);const m=el('p','Asking the server…',c);m.id='motd';send('ping:'+s.id);if(demo)m.textContent='Live message and player count appear inside the game.'}if(s.when)el('p','Last played '+new Date(s.when*1000).toLocaleDateString('en-US'),c);
+ if(s.kind=='realms'){const code=input(c,'Invite code');action(c,'Join Realm',()=>{const v=code.value.replace(/[^\w-]/g,'');if(v)go('realm:'+v);else code.focus()},1);action(c,'Open my Realms',()=>go('tap:realms'))}
+-else if(s.kind=='create'){c.children[1].textContent='Uses the game\u2019s own world creator. Tap Create New on the next screen.';action(c,'Open Create New',()=>go('tap:play'),1)}
++else if(s.kind=='create'){c.children[1].textContent='Opens the game\u2019s own world creator.';action(c,'Create New World',()=>go('tap:create'),1)}
+ else if(s.kind=='server'&&s.info=='Featured server')action(c,'Open in Servers tab',()=>go('serverstab'),1);
+ else action(c,s.kind=='world'?'Play':'Join',()=>go(s.kind=='world'?'play:'+s.id+'|'+[...DATA.w].sort((a,b)=>b.t-a.t).findIndex(w=>w.id==s.id):'server:'+s.id),1);
+ action(c,'Close',unselect);build();sel=sys.find(x=>x.id==s.id&&x.kind==s.kind)||sel}
+@@ -177,7 +177,7 @@ window.openMenu=g=>{document.body.className='';G=g||0;page=0;tabs();home();cam=[
+ function tabs(){[...$('#tabs').children].forEach((b,i)=>b.classList.toggle('on',i==G));$('#title').textContent=['Solar System','Galaxies','Black Hole'][G];$('#new').textContent=['+ New World','+ Add Server','Join by Code'][G]}
+ [...$('#tabs').children].forEach((b,i)=>b.onclick=()=>{if(i==G)return;G=i;page=0;sel=null;$('#card').style.display='none';tabs();build();cam=[cam[0]+40,cam[1]+20,cam[2]+40]});
+ $('#q').oninput=()=>{page=0;sel=null;$('#card').style.display='none';build()};
+-$('#new').onclick=()=>G==1?addServer():select(sys[0]);$('#back').onclick=close_;
++$('#new').onclick=()=>G==1?addServer():G==0?go('tap:create'):select(sys[0]);$('#back').onclick=close_;
+ window.onerror=(m,u,l)=>{send('log:js '+String(m).replace(/#/g,'')+' @'+l)};
+ let drag=null,zoom=1,pinch=0;const fingers=new Map();
+ const lift=e=>{fingers.delete(e.pointerId);if(fingers.size<2)pinch=0};cv.onpointercancel=e=>{lift(e);drag=null};
+diff --git a/src/intro.cpp b/src/intro.cpp
+index 887ea29..8386372 100644
+--- a/src/intro.cpp
++++ b/src/intro.cpp
+@@ -2,6 +2,7 @@
+ #include "common.hpp"
+ #include "gacha.hpp"
+ #include "overlay.hpp"
++#include "splash.hpp"
+ 
+ #include <pl/Input.hpp>
+ 
+@@ -11,7 +12,10 @@
+ 
+ namespace gvidra {
+ namespace {
+-constexpr int64_t kMinimum = 7200, kBurst = 600, kReveal = 650, kRipple = 420;
++constexpr int64_t kBurst = 600, kReveal = 650, kRipple = 420;
++// seconds of the first act: how long the video stays / the old studio animation
++constexpr float kVideoSeconds = 5.0f, kStudioSeconds = 3.0f;
++constexpr float kWindowSeconds = 0.75f;  // the square window that opens afterwards
+ std::atomic<bool> gActive{false};
+ int64_t gStart = 0, gOut = 0;  // GL thread
+ std::atomic<int64_t> gReveal{0};
+@@ -51,6 +55,7 @@ void startTouch() {
+ void beginIntro() {
+   gStart = gOut = 0;
+   gActive = true;
++  startSplash();
+ }
+ bool introActive() { return gActive; }
+ 
+@@ -59,12 +64,17 @@ void drawIntroFrame(int w, int h, bool menuReady) {
+   const int64_t now = nowMs();
+   if (!gStart) gStart = now;
+   const int64_t age = now - gStart;
++  playSplash();
++  const bool video = !splashFailed();
++  const float firstAct = video ? kVideoSeconds : kStudioSeconds;
++  const int64_t minimum = int64_t(firstAct * 1000) + 4200;
+   // leave once the menu is ready (or clearly never going to be recognised)
+-  if (!gOut && age >= kMinimum && (menuReady || age > 25000)) gOut = now;
++  if (!gOut && age >= minimum && (menuReady || age > 25000)) gOut = now;
+   const float burst = gOut ? std::min(1.f, float(now - gOut) / kBurst) : 0.f;
+   if (burst >= 1.f) {
+     gActive = false;
+     gReveal = now;
++    stopSplash();
+     logLine("intro finished after %lld ms", static_cast<long long>(age));
+     return;
+   }
+@@ -72,7 +82,28 @@ void drawIntroFrame(int w, int h, bool menuReady) {
+   const float progress = gOut ? 1.f : std::min(0.92f, 1.f - std::exp(-seconds / 4.f));
+   static scene::Mesh mesh;
+   mesh.clear();
+-  scene::intro(mesh, float(w), float(h), seconds, burst, progress);
++  if (!video) {
++    scene::intro(mesh, float(w), float(h), seconds, burst, progress);
++    drawMesh(mesh, w, h);
++    return;
++  }
++  const float since = seconds - kVideoSeconds, open = since / kWindowSeconds;
++  if (open <= 0) {  // act 1: the video, full screen
++    if (!drawSplash(w, h, 0, 0)) {  // decoder still warming up: the video's pink
++      scene::rect(mesh, 0, 0, float(w), float(h), {1.f, 0.188f, 0.341f});
++      drawMesh(mesh, w, h);
++    }
++    return;
++  }
++  scene::cave(mesh, float(w), float(h), since);
++  drawMesh(mesh, w, h);
++  mesh.clear();
++  if (open < 1) {  // the video's last picture around the growing window
++    const float e = open * open, hw = w * 0.55f * e, hh = h * 0.55f * e;
++    drawSplash(w, h, std::max(1.f, hw), std::max(1.f, hh));
++    scene::rim(mesh, float(w), float(h), hw, hh, open);
++  }
++  scene::front(mesh, float(w), float(h), since, open, burst, progress);
+   drawMesh(mesh, w, h);
+ }
+ float introShade() {
+diff --git a/src/marker.cpp b/src/marker.cpp
+index 4a36617..cc73903 100644
+--- a/src/marker.cpp
++++ b/src/marker.cpp
+@@ -3,7 +3,10 @@
+ 
+ #include <GLES3/gl3.h>
+ 
++#include <algorithm>
+ #include <cstdlib>
++#include <mutex>
++#include <vector>
+ 
+ namespace gvidra {
+ namespace {
+@@ -11,8 +14,81 @@ constexpr int kW = 320, kH = 180;  // corner area, past the phone's safe margin
+ GLuint gPbo[2] = {0, 0};
+ int gSlot = 0, gCount = 0;
+ std::atomic<int64_t> gStart{0}, gWorlds{0};
++
++std::atomic<int64_t> gAsk{0};  // when the search started, 0 = idle
++std::mutex gSpotLock;
++ButtonSpot gSpot{};
++int gSpotState = -1;
++
++// The dot's colour tells how the button is laid out next to it (see assets.cpp).
++struct Box { int count = 0, x0 = 1 << 30, x1 = 0, y0 = 1 << 30, y1 = 0; };
++void searchCreate(int w, int h) {
++  const int64_t age = nowMs() - gAsk;
++  if (age < 250) return;  // give the menu a moment after the WebView closes
++  static const int colour[3][3] = {{201, 110, 19}, {19, 110, 201}, {201, 19, 60}};
++  std::vector<uint8_t> px(size_t(w) * h * 4);
++  GLint readFbo = 0, pack = 0;
++  glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFbo);
++  glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
++  glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
++  glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
++  GLint rowLength = 0;
++  glGetIntegerv(GL_PACK_ROW_LENGTH, &rowLength);
++  glPixelStorei(GL_PACK_ROW_LENGTH, 0);
++  glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
++  glPixelStorei(GL_PACK_ROW_LENGTH, rowLength);
++  glBindBuffer(GL_PIXEL_PACK_BUFFER, GLuint(pack));
++  glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(readFbo));
++
++  Box box[3];
++  for (int y = 0; y < h; ++y)
++    for (int x = 0; x < w; ++x) {
++      const uint8_t *c = &px[(size_t(y) * w + x) * 4];
++      for (int k = 0; k < 3; ++k)
++        if (std::abs(c[0] - colour[k][0]) < 8 && std::abs(c[1] - colour[k][1]) < 8 &&
++            std::abs(c[2] - colour[k][2]) < 8) {
++          Box &b = box[k];
++          const int top = h - 1 - y;  // GL rows start at the bottom
++          ++b.count;
++          b.x0 = std::min(b.x0, x); b.x1 = std::max(b.x1, x + 1);
++          b.y0 = std::min(b.y0, top); b.y1 = std::max(b.y1, top + 1);
++        }
++    }
++  std::lock_guard g(gSpotLock);
++  for (int k = 0; k < 3; ++k) {
++    const Box &b = box[k];
++    if (b.count < 4) continue;
++    const float unit = (b.x1 - b.x0) / 4.f;  // the dot is 4 UI units wide
++    const float cx = (b.x0 + b.x1) / 2.f, cy = (b.y0 + b.y1) / 2.f;
++    if (k == 0) gSpot = {b.x0 + 14 * unit, b.y0 + 14 * unit, float(w), float(h)};       // dot on the corner
++    else if (k == 1) gSpot = {cx, b.y1 + 14 * unit, float(w), float(h)};                // dot above
++    else gSpot = {b.x1 + 14 * unit, cy, float(w), float(h)};                            // dot on the left
++    gSpotState = 1;
++    gAsk = 0;
++    logLine("create button at %.0f,%.0f (layout %d)", gSpot.x, gSpot.y, k);
++    return;
++  }
++  if (age > 2000) {
++    gSpotState = -1;
++    gAsk = 0;
++    logLine("create button not found on screen");
++  }
++}
+ }  // namespace
+ 
++void findCreateButton() {
++  std::lock_guard g(gSpotLock);
++  gSpotState = 0;
++  gAsk = nowMs();
++}
++int pollCreateButton(ButtonSpot &spot) {
++  std::lock_guard g(gSpotLock);
++  spot = gSpot;
++  // no frames drawn at all: do not wait forever
++  if (gSpotState == 0 && gAsk && nowMs() - gAsk > 3000) { gSpotState = -1; gAsk = 0; }
++  return gSpotState;
++}
++
+ bool startScreenOpen() { return gStart && nowMs() - gStart < 450; }
+ bool worldScreenOpen() { return gWorlds && nowMs() - gWorlds < 450; }
+ void resetMarkers() { gPbo[0] = gPbo[1] = 0; }
+@@ -20,6 +96,7 @@ void resetMarkers() { gPbo[0] = gPbo[1] = 0; }
+ // Reads through a buffer object so the GPU is never stalled.
+ void markerFrame(int w, int h) {
+   if (++gCount % 5 || w < kW || h < kH) return;
++  if (gAsk) searchCreate(w, h);
+   GLint readFbo = 0, pack = 0;
+   glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFbo);
+   glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+diff --git a/src/marker.hpp b/src/marker.hpp
+index c3e4632..4358212 100644
+--- a/src/marker.hpp
++++ b/src/marker.hpp
+@@ -6,4 +6,9 @@ void markerFrame(int width, int height);  // once per frame, GL thread
+ void resetMarkers();
+ bool startScreenOpen();
+ bool worldScreenOpen();
++
++// Where the game's "Create New World" button is, in surface pixels from the top.
++struct ButtonSpot { float x, y, surfaceW, surfaceH; };
++void findCreateButton();                  // start looking (any thread)
++int pollCreateButton(ButtonSpot &spot);   // 0 still looking, 1 found, -1 not there
+ }  // namespace gvidra
+diff --git a/src/mod.cpp b/src/mod.cpp
+index f6a0a57..2a104c2 100644
+--- a/src/mod.cpp
++++ b/src/mod.cpp
+@@ -6,6 +6,7 @@
+ #include "horizon.hpp"
+ #include "intro.hpp"
+ #include "platform.hpp"
++#include "splash.hpp"
+ 
+ #include <android/log.h>
+ #include <pl/Mod.hpp>
+@@ -71,7 +72,7 @@ public:
+       const auto file = mSelf.getModDir() / "override" / "textures" / "ui" / old;
+       if (std::filesystem::remove(file, ec)) gvidra::logLine("removed old button skin %s", old);
+     }
+-    gvidra::logLine("GVidra 3.2.0 (2026-12-28) - (c) 2026 M4Lych");
++    gvidra::logLine("GVidra 3.3.0 (2026-12-29) - (c) 2026 M4Lych");
+     return true;
+   }
+   bool enable() {
+@@ -106,6 +107,7 @@ public:
+     gvidra::stopPlayer();
+     gvidra::stopLibrary();
+     gvidra::removeHooks();
++    gvidra::stopSplash();
+     gvidra::removeOverrides();
+     return true;
+   }
+diff --git a/src/render.cpp b/src/render.cpp
+index e1933e1..b230a0f 100644
+--- a/src/render.cpp
++++ b/src/render.cpp
+@@ -6,6 +6,7 @@
+ #include "marker.hpp"
+ #include "overlay.hpp"
+ #include "platform.hpp"
++#include "splash.hpp"
+ 
+ #include <EGL/egl.h>
+ #include <EGL/eglext.h>
+@@ -447,6 +448,7 @@ EGLBoolean swapBuffers(EGLDisplay d, EGLSurface s) {
+     resetOverlay();
+     resetGacha();
+     resetMarkers();
++    resetSplash();
+     gProg[0] = gProg[1] = gTex[0] = gTex[1] = gVao = gFaceProgram = 0;
+     gImage = EGL_NO_IMAGE_KHR;
+     gSerial = 0;
+diff --git a/src/scene.hpp b/src/scene.hpp
+index 7a70f32..1578054 100644
+--- a/src/scene.hpp
++++ b/src/scene.hpp
+@@ -193,6 +193,33 @@ inline void title(Mesh &m, float W, float H, float t) {
+       }
+ }
+ 
++// the glowing frame of the square window
++inline void rim(Mesh &m, float W, float H, float hw, float hh, float open) {
++  const float r = std::max(4.f, H * 0.012f);
++  for (int side = 0; side < 4; ++side)
++    rect(m, W / 2 - hw - (side == 2 ? r : 0), H / 2 - hh - (side == 0 ? r : 0) + (side == 1 ? 2 * hh : 0),
++         side < 2 ? 2 * hw : r, side < 2 ? r : 2 * hh, {1, 0.76f, 0.3f, 1 - open});
++}
++
++// what sits on top of the cave: title, credit, loading bar, fade-out
++inline void front(Mesh &m, float W, float H, float since, float open, float leave, float progress) {
++  if (since > 0.9f) title(m, W, H, since - 0.9f);
++  if (open >= 1) {
++    const float show = easeOut((since - 1.6f) / 0.5f);
++    const std::string foot = "DISCORD GG YJSCQJKNMZ";
++    const float small = H / 300.f;
++    text(m, (W - textWidth(foot, small)) / 2, H * 0.885f, small, foot, {0.85f, 0.87f, 0.95f, show * 0.85f});
++    const std::string by = "BY M4LYCH";
++    text(m, (W - textWidth(by, small)) / 2, H * 0.845f, small, by, {0.85f, 0.87f, 0.95f, show * 0.85f});
++    const float bw = W * 0.28f, bh = std::max(5.f, H * 0.009f), bx = (W - bw) / 2, by2 = H * 0.93f;
++    rect(m, bx - 2, by2 - 2, bw + 4, bh + 4, {0.86f, 0.72f, 0.38f, show});
++    rect(m, bx, by2, bw, bh, {0.02f, 0.02f, 0.05f, show});
++    rect(m, bx, by2, bw * std::clamp(progress, 0.f, 1.f), bh, {1, 0.62f, 0.15f, show});
++  }
++  if (leave > 0) rect(m, 0, 0, W, H, {0, 0, 0, leave});
++}
++
++// the original animation, used when the video cannot be decoded
+ inline void intro(Mesh &m, float W, float H, float t, float leave, float progress) {
+   constexpr float kOpen = 3.0f, kWindow = 0.75f;
+   const float open = (t - kOpen) / kWindow;
+@@ -208,24 +235,10 @@ inline void intro(Mesh &m, float W, float H, float t, float leave, float progres
+       rect(m, 0, H / 2 + hh, W, H / 2 - hh, c);
+       rect(m, 0, H / 2 - hh, W / 2 - hw, hh * 2, c);
+       rect(m, W / 2 + hw, H / 2 - hh, W / 2 - hw, hh * 2, c);
+-      const float rim = std::max(4.f, H * 0.012f);
+-      for (int side = 0; side < 4; ++side)
+-        rect(m, W / 2 - hw - (side == 2 ? rim : 0), H / 2 - hh - (side == 0 ? rim : 0) + (side == 1 ? 2 * hh : 0),
+-             side < 2 ? 2 * hw : rim, side < 2 ? rim : 2 * hh, {1, 0.76f, 0.3f, 1 - open});
++      rim(m, W, H, hw, hh, open);
+     }
+   }
+-  if (t > kOpen + 0.9f) title(m, W, H, t - kOpen - 0.9f);
+-  if (open >= 1) {
+-    const float show = easeOut((t - kOpen - 1.6f) / 0.5f);
+-    const std::string foot = "DISCORD GG YJSCQJKNMZ";
+-    const float small = H / 300.f;
+-    text(m, (W - textWidth(foot, small)) / 2, H * 0.885f, small, foot, {0.85f, 0.87f, 0.95f, show * 0.85f});
+-    const float bw = W * 0.28f, bh = std::max(5.f, H * 0.009f), bx = (W - bw) / 2, by = H * 0.93f;
+-    rect(m, bx - 2, by - 2, bw + 4, bh + 4, {0.86f, 0.72f, 0.38f, show});
+-    rect(m, bx, by, bw, bh, {0.02f, 0.02f, 0.05f, show});
+-    rect(m, bx, by, bw * std::clamp(progress, 0.f, 1.f), bh, {1, 0.62f, 0.15f, show});
+-  }
+-  if (leave > 0) rect(m, 0, 0, W, H, {0, 0, 0, leave});
++  front(m, W, H, t - kOpen, open, leave, progress);
+ }
+ 
+ 
+diff --git a/src/splash.cpp b/src/splash.cpp
+new file mode 100644
+index 0000000..556dbad
+--- /dev/null
++++ b/src/splash.cpp
+@@ -0,0 +1,394 @@
++#include "splash.hpp"
++#include "common.hpp"
++
++#include <EGL/egl.h>
++#include <EGL/eglext.h>
++#include <GLES2/gl2ext.h>
++#include <GLES3/gl3.h>
++#include <aaudio/AAudio.h>
++#include <android/hardware_buffer.h>
++#include <media/NdkImageReader.h>
++#include <media/NdkMediaCodec.h>
++#include <media/NdkMediaDataSource.h>
++#include <media/NdkMediaExtractor.h>
++
++#include <algorithm>
++#include <cstring>
++#include <thread>
++#include <unistd.h>
++
++// ---- the video, baked into the library ----------------------------------
++// GVIDRA_SPLASH is the path to assets/splash.mp4, set in CMakeLists.txt.
++__asm__(".pushsection .rodata\n"
++        ".balign 16\n"
++        ".global gv_splash_begin\n.hidden gv_splash_begin\n"
++        ".global gv_splash_end\n.hidden gv_splash_end\n"
++        "gv_splash_begin:\n"
++        ".incbin \"" GVIDRA_SPLASH "\"\n"
++        "gv_splash_end:\n"
++        ".popsection\n");
++extern "C" const unsigned char gv_splash_begin[], gv_splash_end[];
++
++namespace gvidra {
++namespace {
++// ---- settings you may want to change ------------------------------------
++constexpr bool kSound = true;           // false = silent loading screen
++constexpr int64_t kGiveUpMs = 1500;     // no picture by then: use the old animation
++
++std::atomic<bool> gQuit{false}, gFailed{false};
++std::atomic<int64_t> gGo{0};  // 0 until the first frame is drawn
++std::thread gVideo, gAudio;
++
++// GL thread only
++AImageReader *gReader = nullptr;
++AImage *gImage = nullptr, *gPrevious = nullptr;
++EGLImageKHR gEgl = EGL_NO_IMAGE_KHR;
++GLuint gProgram = 0, gTexture = 0, gVao = 0;
++float gCrop[4] = {0, 0, 1, 1};
++int gVideoW = 0, gVideoH = 0;
++
++// ---- reading the embedded bytes ------------------------------------------
++size_t splashSize() { return size_t(gv_splash_end - gv_splash_begin); }
++ssize_t readAt(void *, off64_t at, void *out, size_t n) {
++  if (at < 0 || size_t(at) >= splashSize()) return -1;
++  n = std::min(n, splashSize() - size_t(at));
++  std::memcpy(out, gv_splash_begin + at, n);
++  return ssize_t(n);
++}
++ssize_t totalSize(void *) { return ssize_t(splashSize()); }
++void noClose(void *) {}
++
++struct Track {
++  AMediaDataSource *source = nullptr;
++  AMediaExtractor *extractor = nullptr;
++  AMediaCodec *codec = nullptr;
++  AMediaFormat *format = nullptr;
++  bool started = false;
++  ~Track() {
++    if (started) AMediaCodec_stop(codec);
++    if (codec) AMediaCodec_delete(codec);
++    if (format) AMediaFormat_delete(format);
++    if (extractor) AMediaExtractor_delete(extractor);
++    if (source) AMediaDataSource_delete(source);
++  }
++  bool open(const char *kind, ANativeWindow *window) {
++    source = AMediaDataSource_new();
++    AMediaDataSource_setReadAt(source, readAt);
++    AMediaDataSource_setGetSize(source, totalSize);
++    AMediaDataSource_setClose(source, noClose);
++    extractor = AMediaExtractor_new();
++    if (AMediaExtractor_setDataSourceCustom(extractor, source) != AMEDIA_OK) return false;
++    for (size_t i = 0; i < AMediaExtractor_getTrackCount(extractor); ++i) {
++      AMediaFormat *f = AMediaExtractor_getTrackFormat(extractor, i);
++      const char *mime = nullptr;
++      if (AMediaFormat_getString(f, AMEDIAFORMAT_KEY_MIME, &mime) && !strncmp(mime, kind, strlen(kind))) {
++        format = f;
++        codec = AMediaCodec_createDecoderByType(mime);
++        if (!codec || AMediaCodec_configure(codec, format, window, nullptr, 0) != AMEDIA_OK ||
++            AMediaCodec_start(codec) != AMEDIA_OK)
++          return false;
++        started = true;
++        AMediaExtractor_selectTrack(extractor, i);
++        return true;
++      }
++      AMediaFormat_delete(f);
++    }
++    return false;
++  }
++  void feed(bool &inputDone) {
++    if (inputDone) return;
++    const ssize_t in = AMediaCodec_dequeueInputBuffer(codec, 2000);
++    if (in < 0) return;
++    size_t cap = 0;
++    uint8_t *buf = AMediaCodec_getInputBuffer(codec, in, &cap);
++    const ssize_t n = AMediaExtractor_readSampleData(extractor, buf, cap);
++    if (n < 0) {
++      inputDone = true;
++      AMediaCodec_queueInputBuffer(codec, in, 0, 0, 0, AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM);
++    } else {
++      AMediaCodec_queueInputBuffer(codec, in, 0, n, AMediaExtractor_getSampleTime(extractor), 0);
++      AMediaExtractor_advance(extractor);
++    }
++  }
++};
++
++// Plays once; the last picture stays on screen.
++void videoThread(ANativeWindow *window) {
++  Track t;
++  if (!t.open("video/", window)) {
++    gFailed = true;
++    logLine("splash: video decoder unavailable");
++    return;
++  }
++  bool inputDone = false, shownFirst = false;
++  while (!gQuit) {
++    t.feed(inputDone);
++    AMediaCodecBufferInfo info{};
++    const ssize_t out = AMediaCodec_dequeueOutputBuffer(t.codec, &info, 4000);
++    if (out < 0) continue;
++    // the first picture goes out at once, the rest wait for their time
++    while (shownFirst && !gQuit &&
++           (!gGo || nowMs() - gGo < info.presentationTimeUs / 1000))
++      usleep(3000);
++    const bool picture = info.size > 0;
++    AMediaCodec_releaseOutputBuffer(t.codec, out, picture && !gQuit);
++    shownFirst = shownFirst || picture;
++    if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) break;
++  }
++}
++
++void audioThread() {
++  Track t;
++  if (!t.open("audio/", nullptr)) return;
++  int32_t rate = 48000, channels = 2;
++  AMediaFormat_getInt32(t.format, AMEDIAFORMAT_KEY_SAMPLE_RATE, &rate);
++  AMediaFormat_getInt32(t.format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &channels);
++
++  std::vector<int16_t> pcm;  // the whole (short) sound, decoded up front
++  bool inputDone = false;
++  const int64_t limit = nowMs() + 4000;
++  while (!gQuit && nowMs() < limit) {
++    t.feed(inputDone);
++    AMediaCodecBufferInfo info{};
++    const ssize_t out = AMediaCodec_dequeueOutputBuffer(t.codec, &info, 4000);
++    if (out == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
++      AMediaFormat *f = AMediaCodec_getOutputFormat(t.codec);
++      AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_SAMPLE_RATE, &rate);
++      AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &channels);
++      AMediaFormat_delete(f);
++    }
++    if (out < 0) continue;
++    size_t cap = 0;
++    if (const uint8_t *buf = AMediaCodec_getOutputBuffer(t.codec, out, &cap)) {
++      const auto *s = reinterpret_cast<const int16_t *>(buf + info.offset);
++      pcm.insert(pcm.end(), s, s + info.size / 2);
++    }
++    AMediaCodec_releaseOutputBuffer(t.codec, out, false);
++    if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) break;
++  }
++  while (!gQuit && !gGo) usleep(3000);
++  if (gQuit || gFailed || pcm.empty() || channels <= 0) return;
++
++  AAudioStreamBuilder *builder = nullptr;
++  AAudioStream *stream = nullptr;
++  if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK) return;
++  AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_I16);
++  AAudioStreamBuilder_setChannelCount(builder, channels);
++  AAudioStreamBuilder_setSampleRate(builder, rate);
++  AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
++  if (AAudioStreamBuilder_openStream(builder, &stream) == AAUDIO_OK) {
++    AAudioStream_requestStart(stream);
++    const size_t frames = pcm.size() / channels;
++    size_t done = 0;
++    while (!gQuit && !gFailed && done < frames) {
++      const auto n = AAudioStream_write(stream, pcm.data() + done * channels,
++                                        int32_t(std::min<size_t>(960, frames - done)), 100000000);
++      if (n < 0) break;
++      done += size_t(n);
++    }
++    if (!gQuit) usleep(200000);  // let the buffer drain
++    AAudioStream_requestStop(stream);
++    AAudioStream_close(stream);
++  }
++  AAudioStreamBuilder_delete(builder);
++}
++
++GLuint build() {
++  const char *src[2] = {
++      "#version 300 es\n"
++      "out vec2 vP;void main(){"
++      "vP=vec2(float((gl_VertexID&1)*2-1),float((gl_VertexID&2)-1));"
++      "gl_Position=vec4(vP,0.0,1.0);}",
++      // the whole video is visible; the leftover screen repeats its edge colour
++      "#version 300 es\n"
++      "#extension GL_OES_EGL_image_external_essl3 : require\n"
++      "precision mediump float;"
++      "uniform samplerExternalOES uTex;uniform highp vec2 uScale;uniform highp vec4 uCrop;"
++      "in vec2 vP;out vec4 c;void main(){"
++      "highp vec2 u=clamp(vec2(vP.x*uScale.x,-vP.y*uScale.y)*0.5+0.5,0.002,0.998);"
++      "c=vec4(texture(uTex,uCrop.xy+u*uCrop.zw).rgb,1.0);}"};
++  const GLuint program = glCreateProgram();
++  for (int i = 0; i < 2; ++i) {
++    const GLuint s = glCreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
++    glShaderSource(s, 1, &src[i], nullptr);
++    glCompileShader(s);
++    glAttachShader(program, s);
++    glDeleteShader(s);
++  }
++  glLinkProgram(program);
++  GLint ok = 0;
++  glGetProgramiv(program, GL_LINK_STATUS, &ok);
++  if (ok) return program;
++  glDeleteProgram(program);
++  return 0;
++}
++
++// Puts the newest decoded picture into the external texture (no copy).
++void takeFrame() {
++  static auto client = reinterpret_cast<PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC>(
++      eglGetProcAddress("eglGetNativeClientBufferANDROID"));
++  static auto create = reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(eglGetProcAddress("eglCreateImageKHR"));
++  static auto destroy = reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(eglGetProcAddress("eglDestroyImageKHR"));
++  static auto target = reinterpret_cast<PFNGLEGLIMAGETARGETTEXTURE2DOESPROC>(
++      eglGetProcAddress("glEGLImageTargetTexture2DOES"));
++  AImage *next = nullptr;
++  if (!gReader || !client || !create || !destroy || !target ||
++      AImageReader_acquireLatestImage(gReader, &next) != AMEDIA_OK || !next)
++    return;
++  AHardwareBuffer *buffer = nullptr;
++  EGLImageKHR egl = EGL_NO_IMAGE_KHR;
++  const EGLint attrs[] = {EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE};
++  if (AImage_getHardwareBuffer(next, &buffer) == AMEDIA_OK)
++    egl = create(eglGetCurrentDisplay(), EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, client(buffer), attrs);
++  if (egl == EGL_NO_IMAGE_KHR) {
++    AImage_delete(next);
++    return;
++  }
++  if (!gTexture) glGenTextures(1, &gTexture);
++  glBindTexture(GL_TEXTURE_EXTERNAL_OES, gTexture);
++  glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++  glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++  glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++  target(GL_TEXTURE_EXTERNAL_OES, egl);
++  if (gEgl != EGL_NO_IMAGE_KHR) destroy(eglGetCurrentDisplay(), gEgl);
++  gEgl = egl;
++
++  AHardwareBuffer_Desc desc{};
++  AHardwareBuffer_describe(buffer, &desc);
++  AImageCropRect r{};
++  AImage_getCropRect(next, &r);
++  if (r.right <= r.left || r.bottom <= r.top) r = {0, 0, int32_t(desc.width), int32_t(desc.height)};
++  gVideoW = r.right - r.left;
++  gVideoH = r.bottom - r.top;
++  gCrop[0] = float(r.left) / desc.width;
++  gCrop[1] = float(r.top) / desc.height;
++  gCrop[2] = float(gVideoW) / desc.width;
++  gCrop[3] = float(gVideoH) / desc.height;
++
++  if (gPrevious) AImage_delete(gPrevious);  // the GPU may still read the last one
++  gPrevious = gImage;
++  gImage = next;
++}
++}  // namespace
++
++void startSplash() {
++  gQuit = false;
++  gFailed = false;
++  gGo = 0;
++  ANativeWindow *window = nullptr;
++  // same size as the video, so it is never scaled down while decoding
++  if (AImageReader_newWithUsage(2560, 1440, AIMAGE_FORMAT_PRIVATE,
++                                AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, 5, &gReader) != AMEDIA_OK ||
++      AImageReader_getWindow(gReader, &window) != AMEDIA_OK) {
++    gFailed = true;
++    return;
++  }
++  gVideo = std::thread(videoThread, window);
++  if (kSound) gAudio = std::thread(audioThread);
++}
++
++void playSplash() {
++  if (!gGo) gGo = nowMs();
++}
++
++bool splashFailed() {
++  if (!gFailed && gGo && !gImage && nowMs() - gGo > kGiveUpMs) {
++    gFailed = true;
++    logLine("splash: no picture, using the old animation");
++  }
++  return gFailed;
++}
++
++bool drawSplash(int width, int height, float holeX, float holeY) {
++  if (gFailed || width <= 0 || height <= 0) return false;
++  GLint program, vao, active, texture, sampler, fbo, vp[4], box[4];
++  GLboolean mask[4];
++  const GLenum caps[] = {GL_BLEND, GL_DEPTH_TEST, GL_CULL_FACE, GL_SCISSOR_TEST, GL_STENCIL_TEST};
++  GLboolean on[5];
++  glGetIntegerv(GL_CURRENT_PROGRAM, &program);
++  glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
++  glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
++  glActiveTexture(GL_TEXTURE0);
++  glGetIntegerv(GL_TEXTURE_BINDING_EXTERNAL_OES, &texture);
++  glGetIntegerv(GL_SAMPLER_BINDING, &sampler);
++  glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
++  glGetIntegerv(GL_VIEWPORT, vp);
++  glGetIntegerv(GL_SCISSOR_BOX, box);
++  glGetBooleanv(GL_COLOR_WRITEMASK, mask);
++  for (int i = 0; i < 5; ++i) { on[i] = glIsEnabled(caps[i]); glDisable(caps[i]); }
++
++  takeFrame();
++  if (!gProgram) {
++    gProgram = build();
++    glGenVertexArrays(1, &gVao);
++    if (!gProgram) gFailed = true;
++  }
++  const bool ready = gProgram && gImage;
++  if (ready) {
++    const float video = float(gVideoW) / gVideoH, screen = float(width) / height;
++    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
++    glViewport(0, 0, width, height);
++    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
++    glUseProgram(gProgram);
++    glUniform2f(glGetUniformLocation(gProgram, "uScale"), std::max(1.f, screen / video),
++                std::max(1.f, video / screen));
++    glUniform4fv(glGetUniformLocation(gProgram, "uCrop"), 1, gCrop);
++    glBindSampler(0, 0);
++    glBindTexture(GL_TEXTURE_EXTERNAL_OES, gTexture);
++    glBindVertexArray(gVao);
++    const int hx = int(holeX), hy = int(holeY);
++    if (hx <= 0 || hy <= 0) {
++      glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++    } else {  // four strips around the opening window
++      const int l = std::max(0, width / 2 - hx), r = std::min(width, width / 2 + hx);
++      const int b = std::max(0, height / 2 - hy), t = std::min(height, height / 2 + hy);
++      const int parts[4][4] = {{0, 0, width, b}, {0, t, width, height - t},
++                               {0, b, l, t - b}, {r, b, width - r, t - b}};
++      glEnable(GL_SCISSOR_TEST);
++      for (const auto &p : parts) {
++        glScissor(p[0], p[1], p[2], p[3]);
++        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++      }
++      glDisable(GL_SCISSOR_TEST);
++    }
++  }
++
++  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(fbo));
++  glViewport(vp[0], vp[1], vp[2], vp[3]);
++  glScissor(box[0], box[1], box[2], box[3]);
++  glBindVertexArray(vao);
++  glUseProgram(program);
++  glBindTexture(GL_TEXTURE_EXTERNAL_OES, texture);
++  glBindSampler(0, sampler);
++  glActiveTexture(active);
++  glColorMask(mask[0], mask[1], mask[2], mask[3]);
++  for (int i = 0; i < 5; ++i)
++    if (on[i]) glEnable(caps[i]);
++  return ready;
++}
++
++void stopSplash() {
++  gQuit = true;
++  if (gVideo.joinable()) gVideo.join();
++  if (gAudio.joinable()) gAudio.join();
++  if (gEgl != EGL_NO_IMAGE_KHR) {
++    if (auto destroy = reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(eglGetProcAddress("eglDestroyImageKHR")))
++      destroy(eglGetCurrentDisplay(), gEgl);
++  }
++  gEgl = EGL_NO_IMAGE_KHR;
++  if (gImage) AImage_delete(gImage);
++  if (gPrevious) AImage_delete(gPrevious);
++  gImage = gPrevious = nullptr;
++  if (gReader) AImageReader_delete(gReader);
++  gReader = nullptr;
++  if (gTexture) glDeleteTextures(1, &gTexture);
++  if (gProgram) glDeleteProgram(gProgram);
++  if (gVao) glDeleteVertexArrays(1, &gVao);
++  gTexture = gProgram = gVao = 0;
++}
++
++void resetSplash() {
++  gProgram = gTexture = gVao = 0;
++  gEgl = EGL_NO_IMAGE_KHR;
++}
++}  // namespace gvidra
+diff --git a/src/splash.hpp b/src/splash.hpp
+new file mode 100644
+index 0000000..6e99c2f
+--- /dev/null
++++ b/src/splash.hpp
+@@ -0,0 +1,13 @@
++// Video loading screen. The video is compiled into libGVidra.so (see splash.cpp),
++// so there is no file in the mod folder that could be swapped.
++#pragma once
++namespace gvidra {
++void startSplash();  // prepares the decoders, playback starts on the first drawn frame
++void playSplash();   // GL thread, every frame while the splash is on screen
++// GL thread. Draws the current frame everywhere except a centred hole of
++// 2*holeX by 2*holeY pixels. False while there is nothing to show.
++bool drawSplash(int width, int height, float holeX, float holeY);
++bool splashFailed();  // the old opening animation is used instead
++void stopSplash();    // GL thread, frees everything
++void resetSplash();   // the GL context was recreated
++}  // namespace gvidra

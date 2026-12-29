@@ -1,0 +1,7 @@
+build/
+out/
+dist/
+*.log
+*.pem
+!gvidra_public.pem
+*.jks

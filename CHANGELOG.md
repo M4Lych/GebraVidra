@@ -1,5 +1,27 @@
 # GVidra changelog
 
+## 3.3.0 - 2026-12-29
+- Modified from GVidra 3.2.0 by M4Lych
+- Video loading screen, built into libGVidra.so (assets/splash.mp4)
+- Dreams menu: Create New World presses the game's create_new_world_button
+
+## 3.2.0 (2026-12-28)
+- Play screen: the Dreams Menu 0.16 page, built into libGVidra.so
+- Create New and featured servers use the game's own screens
+- Dreams options stored in config.json, log lines in gvidra.log
+
+
+## 3.1.0 - 2026-12-28
+- Space world screen built on the vanilla play screen (all buttons keep working)
+- Native planet (sphere or cube), moons, rocket, jump transition
+
+## 3.0.0 - 2026-12-25
+- New native opening animation (replaces the loading video and its import)
+- DLC: themes, gacha, resource/behavior/skin packs, worlds, servers
+- Removed cosmetics and the ForceCloseOreUI buttons (run that mod beside GVidra)
+- View distance now reports what it did
+- Source tree with a GitHub Actions build
+
 ## 2.8.0 - 2026-12-25
 - Cosmetics are built into the player model at load; no data folder or pack needed
 - ForceCloseOreUI switch now updates every config file it finds

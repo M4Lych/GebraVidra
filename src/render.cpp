@@ -2,8 +2,11 @@
 // paints the current video frame in its place. No resource pack is needed.
 #include "common.hpp"
 #include "intro.hpp"
-#include "pausepanel.hpp"
+#include "gacha.hpp"
+#include "marker.hpp"
+#include "overlay.hpp"
 #include "platform.hpp"
+#include "splash.hpp"
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -39,8 +42,6 @@ uint64_t gSerial = 0;
 int gKind = -1, gW = 0, gH = 0, gRot = 0, gTexW = 0, gTexH = 0;
 float gCrop[4] = {0, 0, 1, 1};
 bool gPaintOk = false;
-bool gOverlay = false;  // drawing the loading video
-std::atomic<int64_t> gLastSwap{0};
 GLuint gFbo = 0, gScaled = 0;
 int gScaledW = 0, gScaledH = 0, gResolution = -1;
 long gLastMatch = 0;
@@ -287,17 +288,17 @@ bool paint() {
     const float screen = float(vp[2]) / vp[3];
     float sx = 1, sy = 1;
     const bool wider = video > screen;
-    const int fit = gOverlay ? int(kFill) : s.fit.load();
+    const int fit = s.fit.load();
     if (fit == kFill) (wider ? sx : sy) = wider ? video / screen : screen / video;
     if (fit == kFit) (wider ? sy : sx) = wider ? screen / video : video / screen;
-    const float zoom = gOverlay ? 1.f : std::clamp(s.zoom.load(), 50, 200) / 100.f;
+    const float zoom = std::clamp(s.zoom.load(), 50, 200) / 100.f;
     const GLuint p = gProg[shader];
     glUseProgram(p);  // uTex stays at unit 0
-    glUniform4f(glGetUniformLocation(p, "uPlace"), sx * zoom * (!gOverlay && s.flip ? -1 : 1), sy * zoom * (gOverlay ? 1.f : std::clamp(s.height.load(), 50, 150) / 100.f),
-                gOverlay ? 0.f : std::clamp(s.moveX.load(), -100, 100) / 100.f,
-                gOverlay ? 0.f : std::clamp(s.moveY.load(), -100, 100) / 100.f);
+    glUniform4f(glGetUniformLocation(p, "uPlace"), sx * zoom * (s.flip ? -1 : 1), sy * zoom * std::clamp(s.height.load(), 50, 150) / 100.f,
+                std::clamp(s.moveX.load(), -100, 100) / 100.f,
+                std::clamp(s.moveY.load(), -100, 100) / 100.f);
     glUniform4fv(glGetUniformLocation(p, "uCrop"), 1, gCrop);
-    glUniform1f(glGetUniformLocation(p, "uLight"), gOverlay ? 1.f : 1.f - std::clamp(s.dim.load(), 0, 80) / 100.f);
+    glUniform1f(glGetUniformLocation(p, "uLight"), 1.f - std::clamp(s.dim.load(), 0, 80) / 100.f);
     glUniform1i(glGetUniformLocation(p, "uRot"), gRot);
     glBindTexture(shader ? GL_TEXTURE_EXTERNAL_OES : GL_TEXTURE_2D, gKind == 2 ? gScaled : gTex[shader]);
     glBindVertexArray(gVao);
@@ -438,33 +439,16 @@ template <int N> struct Hooks {
   }
 };
 
-void drawIntro(EGLDisplay d, EGLSurface s) {
-  EGLint w = 0, h = 0;
-  eglQuerySurface(d, s, EGL_WIDTH, &w);
-  eglQuerySurface(d, s, EGL_HEIGHT, &h);
-  if (w <= 0 || h <= 0) return;
-  updateIntro(gRecognised);
-  if (!introActive()) return;
-  GLint fbo = 0, vp[4];
-  glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
-  glGetIntegerv(GL_VIEWPORT, vp);
-  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-  glViewport(0, 0, w, h);
-  gOverlay = true;
-  const bool painted = paint();
-  gOverlay = false;
-  (void)painted;
-  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(fbo));
-  glViewport(vp[0], vp[1], vp[2], vp[3]);
-}
-
 decltype(&eglSwapBuffers) gSwap = nullptr;
 EGLBoolean swapBuffers(EGLDisplay d, EGLSurface s) {
   const EGLContext now = eglGetCurrentContext();
   if (now != gContext) {  // new context: every GL name is stale
     gContext = now;
     resetShader();
-    resetPausePanel();
+    resetOverlay();
+    resetGacha();
+    resetMarkers();
+    resetSplash();
     gProg[0] = gProg[1] = gTex[0] = gTex[1] = gVao = gFaceProgram = 0;
     gImage = EGL_NO_IMAGE_KHR;
     gSerial = 0;
@@ -501,20 +485,17 @@ EGLBoolean swapBuffers(EGLDisplay d, EGLSurface s) {
   }
   gLastDraws = gDraws;
   gDraws = 0;
-  gLastSwap = nowMs();
-  if (introActive()) {
-    const bool before = tInside;
-    tInside = true;
-    drawIntro(d, s);
-    tInside = before;
-  }
   {
     EGLint w = 0, h = 0;
     eglQuerySurface(d, s, EGL_WIDTH, &w);
     eglQuerySurface(d, s, EGL_HEIGHT, &h);
     const bool before = tInside;
     tInside = true;
-    if (!introActive()) pausePanelFrame(w, h);
+    if (introActive()) drawIntroFrame(w, h, gRecognised);
+    else {
+      markerFrame(w, h);
+      gachaFrame(w, h);
+    }
     drawEffects(w, h, nowMs() - gPanorama < 1500);
     tInside = before;
   }
@@ -549,7 +530,6 @@ template <int N> void hookSet(void *lib) {
 }  // namespace
 
 bool menuVisible() {
-  if (introActive()) return nowMs() - gLastSwap < 1200;  // once the screen is drawing
   const int64_t seen = gLastSeen;
   return seen && nowMs() - seen < 1200;  // tolerate short stutters
 }

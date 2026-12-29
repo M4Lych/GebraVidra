@@ -1,6 +1,8 @@
 #include "intro.hpp"
 #include "common.hpp"
-#include "pausepanel.hpp"
+#include "gacha.hpp"
+#include "overlay.hpp"
+#include "splash.hpp"
 
 #include <pl/Input.hpp>
 
@@ -10,10 +12,13 @@
 
 namespace gvidra {
 namespace {
-constexpr int64_t kFadeIn = 400, kFadeOut = 350, kReveal = 650, kRipple = 420;
-std::atomic<bool> gActive{false}, gEnded{false};
-int64_t gStart = 0, gEndedAt = 0;
-std::atomic<int64_t> gOut{0}, gReveal{0};
+constexpr int64_t kBurst = 600, kReveal = 650, kRipple = 420;
+// seconds of the first act: how long the video stays / the old studio animation
+constexpr float kVideoSeconds = 5.0f, kStudioSeconds = 3.0f;
+constexpr float kWindowSeconds = 0.75f;  // the square window that opens afterwards
+std::atomic<bool> gActive{false};
+int64_t gStart = 0, gOut = 0;  // GL thread
+std::atomic<int64_t> gReveal{0};
 
 struct Tap { float x, y; int64_t at; };
 std::mutex gTapLock;
@@ -24,7 +29,7 @@ std::map<int, Finger> gFingers;
 bool onTouch(const pl::input::TouchEvent &e) {
   const int action = e.action & 0xff;
   const int64_t now = nowMs();
-  if (!gActive && pausePanelTouch(action, e.x, e.y)) return true;
+  if (!gActive && gachaTouch(action, e.x, e.y)) return true;
   std::lock_guard g(gTapLock);
   if (action == 0 || action == 5) {
     gFingers[e.pointerId] = {e.x, e.y, now};
@@ -48,42 +53,63 @@ void startTouch() {
   registered = true;
 }
 void beginIntro() {
-  gStart = 0;
+  gStart = gOut = 0;
   gActive = true;
+  startSplash();
 }
 bool introActive() { return gActive; }
-void introVideoFinished() {
-  gEndedAt = nowMs();
-  gEnded = true;
-}
-void endIntro(const char *why) {
-  if (!gActive.exchange(false)) return;
-  gReveal = nowMs();
-  logLine("loading video closed: %s", why);
-  ++settings().revision;  // the player moves on to the menu playlist
-}
-void updateIntro(bool menuReady) {
+
+void drawIntroFrame(int w, int h, bool menuReady) {
   if (!gActive) return;
   const int64_t now = nowMs();
   if (!gStart) gStart = now;
-  if (gOut) {
-    if (now - gOut >= kFadeOut) endIntro("finished");
-  } else if (gEnded && (menuReady || now - gEndedAt > 15000)) {
-    gOut = now;  // video is over and the menu is ready: fade out
-  } else if (now - gStart > 180000) {
-    endIntro("time limit");
+  const int64_t age = now - gStart;
+  playSplash();
+  const bool video = !splashFailed();
+  const float firstAct = video ? kVideoSeconds : kStudioSeconds;
+  const int64_t minimum = int64_t(firstAct * 1000) + 4200;
+  // leave once the menu is ready (or clearly never going to be recognised)
+  if (!gOut && age >= minimum && (menuReady || age > 25000)) gOut = now;
+  const float burst = gOut ? std::min(1.f, float(now - gOut) / kBurst) : 0.f;
+  if (burst >= 1.f) {
+    gActive = false;
+    gReveal = now;
+    stopSplash();
+    logLine("intro finished after %lld ms", static_cast<long long>(age));
+    return;
   }
+  const float seconds = float(age) / 1000.f;
+  const float progress = gOut ? 1.f : std::min(0.92f, 1.f - std::exp(-seconds / 4.f));
+  static scene::Mesh mesh;
+  mesh.clear();
+  if (!video) {
+    scene::intro(mesh, float(w), float(h), seconds, burst, progress);
+    drawMesh(mesh, w, h);
+    return;
+  }
+  const float since = seconds - kVideoSeconds, open = since / kWindowSeconds;
+  if (open <= 0) {  // act 1: the video, full screen
+    if (!drawSplash(w, h, 0, 0)) {  // decoder still warming up: the video's pink
+      scene::rect(mesh, 0, 0, float(w), float(h), {1.f, 0.188f, 0.341f});
+      drawMesh(mesh, w, h);
+    }
+    return;
+  }
+  scene::cave(mesh, float(w), float(h), since);
+  drawMesh(mesh, w, h);
+  mesh.clear();
+  if (open < 1) {  // the video's last picture around the growing window
+    const float e = open * open, hw = w * 0.55f * e, hh = h * 0.55f * e;
+    drawSplash(w, h, std::max(1.f, hw), std::max(1.f, hh));
+    scene::rim(mesh, float(w), float(h), hw, hh, open);
+  }
+  scene::front(mesh, float(w), float(h), since, open, burst, progress);
+  drawMesh(mesh, w, h);
 }
 float introShade() {
-  const int64_t now = nowMs();
-  auto part = [now](int64_t since, int64_t length) {
-    return std::clamp(float(now - since) / float(length), 0.f, 1.f);
-  };
-  if (gActive) {
-    if (gOut) return part(gOut, kFadeOut);
-    return gStart ? 1.f - part(gStart, kFadeIn) : 0.f;
-  }
-  return gReveal ? 1.f - part(gReveal, kReveal) : 0.f;
+  const int64_t since = gReveal;
+  if (!since || gActive) return 0.f;
+  return 1.f - std::clamp(float(nowMs() - since) / float(kReveal), 0.f, 1.f);
 }
 std::vector<Ripple> ripples() {
   const int64_t now = nowMs();

@@ -9,6 +9,6 @@ Credits and third-party parts
 - Inspired by BackgroundVideo by Zequiinox (no code or assets copied).
 - LeviLauncher preloader-android SDK by LiteLDev (see its repository).
 - nlohmann/json (MIT), stb (MIT / public domain).
-- Files under override/ui are derived from Mojang's vanilla UI. They remain
+- Files under override/ui and layouts are derived from Mojang's vanilla UI. They remain
   Mojang's property and are NOT covered by the GPL. Not an official Minecraft
   product; not approved by or associated with Mojang or Microsoft.

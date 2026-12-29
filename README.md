@@ -1,28 +1,60 @@
-# GVidra 2.8.0 (2026-12-25) - by M4Lych
-Dungeons style menus, video backgrounds and theme packs for LeviLauncher (arm64).
-Discord: https://discord.gg/YJscqJknMZ
+# GVidra
 
-## Theme packs
-A .zip with any of these, installed from Mod Menu > GVidra > Theme packs:
+Dungeons style menus, video backgrounds and DLC for Minecraft Bedrock on
+Android, loaded by [LeviLauncher](https://levimc.org). By **M4Lych**.
+Community: https://discord.gg/YJscqJknMZ
 
-    theme.json                  {"palette": [[r,g,b] x 5, dark to highlight]}
-    assets/video/menu/*.mp4
-    assets/video/loading.mp4
-    assets/image/*.png
-    override/ui/*.json          merged over the default UI
-    override/textures/ui/*.png
+Version 3.2.0 (2026-12-28), arm64 only. Not an official Minecraft product.
 
-The zip name becomes the theme name. Restart to apply menus and colours.
-Only use artwork you have the right to use.
+## Features
+- Native opening animation
+- Space Play screen (Dreams Menu): worlds as planets, servers, Realms
+- Video or photo main menu background with playlist
+- Dungeons style UI (merged over the game's JSON UI)
+- DLC: themes, gacha, packs, worlds, servers
+- World colour filter, distance fog removal, view distance setting
+- Safe mode after two starts that did not finish
 
-## Safety
-Two starts in a row that do not finish turn on safe mode for the next one.
+## Install
+Import `GVidra-x.y.z.levipack` in LeviLauncher. For screens that use Ore UI,
+install ForceCloseOreUI by QYCottage as a separate mod next to GVidra.
 
-For Ore UI screens install ForceCloseOreUI (by QYCottage) next to GVidra.
+## Build
+GitHub: every push builds the package; download it from the run's **Artifacts**
+(Actions tab). To sign it, add the private key as repository secret
+`GVIDRA_SIGNING_KEY`.
 
-## Cosmetics
-Client side, only you see them. Pick in the pause menu or Mod Menu, then restart.
-Own items: cosmetics/<category>/<name>.json with a "parts" list of
-{"bone","origin","size","color"}; colors: gold or any wool colour name.
+Locally (Linux, NDK r27 or newer, CMake, Ninja):
 
-See CHANGELOG.md, LICENSE and NOTICE. Log: logs/gvidra.log.
+    export ANDROID_NDK=/path/to/ndk
+    tools/build.sh && tools/package.sh
+
+## Layout
+| path | content |
+|---|---|
+| `src/` | native code |
+| `override/`, `layouts/` | UI JSON merged over the game's UI |
+| `config/` | config schema |
+| `examples/dlc/` | sample DLC |
+| `tools/` | build, package, sign, verify |
+
+## Making a DLC
+A `.zip` (Mod Menu > GVidra > DLC > Install). Data only, no native code.
+
+    dlc.json                {"name", "author", "version"}
+    theme.json              {"palette": [[r,g,b] x 5]}
+    assets/video/menu/      menu videos
+    assets/image/           menu photos
+    override/ui/            UI JSON
+    gacha.json, gacha/      {"title", "items": [{"name","rarity","weight","image"}]}
+    content/resource_packs/<pack>/    enabled globally
+    content/behavior_packs/<pack>/    turn on per world
+    content/skin_packs/<pack>/
+    content/worlds/<world>/           copied once, never overwritten
+    content/servers.txt               name:address:port per line
+
+Rarities: common, rare, epic, legendary. Only ship art you have the right to use.
+
+## License
+GPL-3.0 with an attribution term, see `LICENSE` and `NOTICE`. UI JSON under
+`override/` and `layouts/` derives from Mojang's files and stays Mojang's.

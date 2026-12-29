@@ -1,18 +1,13 @@
 // Serves files from the mod's override/ folder in place of the matching
 // vanilla resource pack assets, so no separate .mcpack is needed.
 #include "common.hpp"
-#include "theme.hpp"
+#include "dlc.hpp"
 #include "horizon.hpp"
-#include "cosmetics.hpp"
 
 #include <android/asset_manager.h>
 #include <nlohmann/json.hpp>
 #include <dlfcn.h>
 #include <pl/memory/Hook.hpp>
-#include <stb_image.h>
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#define STBI_WRITE_NO_STDIO
-#include <stb_image_write.h>
 
 #include <algorithm>
 #include <functional>
@@ -94,19 +89,58 @@ std::string merge(std::string_view game, const std::string &ours) {
   return base.dump();
 }
 
-// A tiny dot in the pause screen's corner tells the renderer the menu is open.
-std::string addPauseMarker(const std::string &text) {
+// A tiny dot in the start screen's corner tells the renderer it is open (gacha).
+std::string addMarker(const std::string &text, const char *screen, int r, int g, int b) {
   auto j = nlohmann::ordered_json::parse(plain(text), nullptr, false, true);
   if (!j.is_object()) return text;
-  const nlohmann::ordered_json colour = {19 / 255.0, 201 / 255.0, 87 / 255.0, 1.0};
+  const nlohmann::ordered_json colour = {r / 255.0, g / 255.0, b / 255.0, 1.0};
   for (auto &[key, value] : j.items())
-    if (key.substr(0, key.find('@')) == "pause_screen_content" && value.contains("controls")) {
+    if (key.substr(0, key.find('@')) == screen && value.contains("controls")) {
       value["controls"].push_back({{"gv_marker",
           {{"type", "custom"}, {"renderer", "gradient_renderer"}, {"color1", colour}, {"color2", colour},
            {"size", {4, 4}}, {"anchor_from", "top_left"}, {"anchor_to", "top_left"}, {"layer", 60}}}});
       return j.dump();
     }
   return text;
+}
+
+// A dot next to every use of the game's create_new_world_button, so the Dreams
+// menu can find the real button and press it (marker.cpp).
+int markCreate(nlohmann::ordered_json &node) {
+  int found = 0;
+  if (node.is_object()) {
+    auto controls = node.find("controls");
+    if (controls != node.end() && controls->is_array())
+      for (size_t i = 0; i < controls->size(); ++i) {
+        const auto &c = (*controls)[i];
+        if (!c.is_object() || c.empty()) continue;
+        const std::string key = c.begin().key();
+        if (key.substr(0, key.find('@')) != "create_new_world_button" && !key.ends_with(".create_new_world_button"))
+          continue;
+        const bool stack = node.value("type", std::string()) == "stack_panel" || node.contains("orientation");
+        const bool row = stack && node.value("orientation", std::string("vertical")) == "horizontal";
+        const int r = !stack || row ? 201 : 19, g = !stack || !row ? 110 : 19, b = !stack ? 19 : row ? 60 : 201;
+        const nlohmann::ordered_json colour = {r / 255.0, g / 255.0, b / 255.0, 1.0};
+        nlohmann::ordered_json dot = {{"type", "custom"}, {"renderer", "gradient_renderer"},
+                                      {"color1", colour}, {"color2", colour}, {"size", {4, 4}}, {"layer", 60}};
+        if (!stack) { dot["anchor_from"] = "top_left"; dot["anchor_to"] = "top_left"; }
+        // in a stack the dot goes before the button, in a panel after it
+        controls->insert(controls->begin() + (stack ? i : i + 1),
+                         nlohmann::ordered_json{{"gv_create_marker", dot}});
+        ++found;
+        break;
+      }
+  }
+  if (node.is_structured())
+    for (auto &child : node) found += markCreate(child);
+  return found;
+}
+std::string addCreateMarker(const std::string &text) {
+  auto j = nlohmann::ordered_json::parse(plain(text), nullptr, false, true);
+  if (!j.is_object()) return text;
+  const int n = markCreate(j);
+  logLine("create button marked: %d", n);
+  return n ? j.dump() : text;
 }
 
 uint32_t u32(const char *p) { uint32_t v; memcpy(&v, p, 4); return v; }
@@ -162,43 +196,12 @@ Data patchArchive(std::string_view in, const std::string &folder, bool fog = fal
     if (it == gUi.end()) it = gUi.find(name);
     if (it == gUi.end()) return false;
     content = merge(content, it->second);
-    if (name == "pause_screen.json") { content = addPauseMarker(content); logLine("pause marker added"); }
+    if (name == "start_screen.json") content = addMarker(content, "start_screen_content", 201, 19, 140);
+    if (name == "play_screen.json" && settings().space)
+      content = addCreateMarker(addMarker(content, "play_screen_content", 19, 201, 87));
     logLine("archive entry replaced: %s", name.c_str());
     return true;
   }, {});
-}
-
-// Is this asset really in the game package?
-bool exists(AAssetManager *m, const std::string &path) {
-  AAsset *a = oOpen(m, path.c_str(), AASSET_MODE_UNKNOWN);
-  if (a) oClose(a);
-  return a != nullptr;
-}
-
-// The player model, its geometry and its render controllers live in three
-// archives. Each gets its part; nothing is touched unless all three exist.
-Data patchCosmetics(AAssetManager *m, std::string_view path, std::string_view bytes) {
-  const auto root = path.find("resource_packs/");
-  if (root == std::string_view::npos) return nullptr;
-  const std::string base = std::string(path.substr(0, root)) + "resource_packs/vanilla/__brarchive/";
-  const bool geometry = path.ends_with("/vanilla/__brarchive/models/entity.brarchive");
-  const bool controllers = path.ends_with("/vanilla/__brarchive/render_controllers.brarchive");
-  Data out;
-  if (geometry) {
-    out = editArchive(bytes, {}, {{"gvidra_cosmetics.geo.json", cosmeticGeometry()}});
-  } else if (controllers) {
-    out = editArchive(bytes, {}, {{"gvidra_cosmetics.render_controllers.json", cosmeticControllers()}});
-  } else {
-    if (!exists(m, base + "models/entity.brarchive") || !exists(m, base + "render_controllers.brarchive")) {
-      logLine("cosmetics skipped: model archives not found under %s", base.c_str());
-      return nullptr;
-    }
-    out = editArchive(bytes, [](const std::string &name, std::string &content) {
-      return name == "player.entity.json" && patchPlayerEntity(content);
-    }, {});
-  }
-  if (out) logLine("cosmetics added: %s", std::string(path).c_str());
-  return out;
 }
 
 Open *find(AAsset *a) {
@@ -261,22 +264,6 @@ AAsset *open(AAssetManager *m, const char *name, int mode) {
       if (it->second) gOpen[a] = {it->second, 0};
       return a;
     }
-  }
-  const bool entityArchive = path.ends_with("__brarchive/entity.brarchive") ||
-      path.ends_with("/vanilla/__brarchive/models/entity.brarchive") ||
-      path.ends_with("/vanilla/__brarchive/render_controllers.brarchive");
-  if (entityArchive && !settings().safeMode && anyCosmetic()) {
-    std::lock_guard g(gLock);
-    auto it = gArchives.find(path);
-    if (it == gArchives.end()) {
-      const auto *bytes = static_cast<const char *>(oBuffer(a));
-      const off_t size = oLen(a);
-      Data patched;
-      if (bytes && size > 0) patched = patchCosmetics(m, path, {bytes, size_t(size)});
-      it = gArchives.emplace(std::string(path), patched).first;
-    }
-    if (it->second) gOpen[a] = {it->second, 0};
-    return a;
   }
   Data replacement;
   for (auto &[suffix, data] : gFiles)
@@ -397,7 +384,7 @@ bool installOverrides(const fs::path &folder, const fs::path &pack, bool theme) 
     readFolder(folder);
     if (settings().layouts) readFolder(folder.parent_path() / "layouts");
     std::error_code paletteCheck;
-    gUi.emplace("pause_screen.json", "{}");  // so the marker is added even without an override
+    gUi.emplace("start_screen.json", "{}");  // so the marker is added even without an override
     if (!pack.empty()) {
       readFolder(pack / "override");
       if (fs::exists(pack / "theme.json", paletteCheck)) {
@@ -411,6 +398,7 @@ bool installOverrides(const fs::path &folder, const fs::path &pack, bool theme) 
       }
     }
   }
+  if (settings().space) gUi.emplace("play_screen.json", "{}");  // marker for the Dreams menu
   void *lib = dlopen("libandroid.so", RTLD_NOW);
   if (!lib) return false;
 #define HOOK(n, fn, orig) add(lib, n, reinterpret_cast<void *>(&fn), reinterpret_cast<void **>(&orig))

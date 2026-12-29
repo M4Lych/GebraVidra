@@ -1,0 +1,445 @@
+#include "dreams.hpp"
+#include "common.hpp"
+#include "dreams_html.hpp"
+#include "gamefiles.hpp"
+#include "marker.hpp"
+
+#include <android/looper.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <sys/timerfd.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <csignal>
+#include <cstdarg>
+#include <cstring>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <thread>
+
+namespace fs = std::filesystem;
+
+namespace gvidra {
+namespace {
+JavaVM *gVm = nullptr;
+int gTimer = -1;
+jobject gActivity = nullptr, gDialog = nullptr, gWeb = nullptr;
+bool gShown = false, gArmed = true, gReady = false;  // gReady: page script runs
+int gAway = 0;
+bool gCreating = false;  // waiting to press Create New World
+std::string gLastTitle;
+std::mutex gPingLock;
+std::string gPingId, gPingText;
+
+bool fine(JNIEnv *e) {
+  if (!e->ExceptionCheck()) return true;
+  e->ExceptionDescribe();
+  e->ExceptionClear();
+  return false;
+}
+jmethodID method(JNIEnv *e, jobject o, const char *name, const char *sig) {
+  jmethodID m = e->GetMethodID(e->GetObjectClass(o), name, sig);
+  return fine(e) ? m : nullptr;
+}
+void run(JNIEnv *e, jobject o, const char *name, const char *sig, ...) {
+  if (!o) return;
+  if (jmethodID m = method(e, o, name, sig)) {
+    va_list a;
+    va_start(a, sig);
+    e->CallVoidMethodV(o, m, a);
+    va_end(a);
+    fine(e);
+  }
+}
+jobject get(JNIEnv *e, jobject o, const char *name, const char *sig, ...) {
+  if (!o) return nullptr;
+  jmethodID m = method(e, o, name, sig);
+  if (!m) return nullptr;
+  va_list a;
+  va_start(a, sig);
+  jobject r = e->CallObjectMethodV(o, m, a);
+  va_end(a);
+  return fine(e) ? r : nullptr;
+}
+bool is(JNIEnv *e, jobject o, const char *name) {
+  if (!o) return false;
+  jmethodID m = method(e, o, name, "()Z");
+  if (!m) return false;
+  const bool r = e->CallBooleanMethod(o, m);
+  return fine(e) && r;
+}
+std::string utf(JNIEnv *e, jobject s) {
+  if (!s) return {};
+  const char *c = e->GetStringUTFChars(static_cast<jstring>(s), nullptr);
+  std::string r = c ? c : "";
+  if (c) e->ReleaseStringUTFChars(static_cast<jstring>(s), c);
+  return r;
+}
+// NewStringUTF aborts on 4-byte characters (emoji), so build from bytes.
+jstring jstr(JNIEnv *e, const std::string &s) {
+  jbyteArray b = e->NewByteArray(jsize(s.size()));
+  e->SetByteArrayRegion(b, 0, jsize(s.size()), reinterpret_cast<const jbyte *>(s.data()));
+  jclass c = e->FindClass("java/lang/String");
+  return static_cast<jstring>(e->NewObject(c, e->GetMethodID(c, "<init>", "([BLjava/lang/String;)V"), b,
+                                           e->NewStringUTF("UTF-8")));
+}
+std::string jsText(const std::string &s) {
+  return nlohmann::json(s).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+// The resumed game activity, never the loading screen (it goes away under us).
+jobject currentActivity(JNIEnv *e) {
+  jclass at = e->FindClass("android/app/ActivityThread");
+  if (!fine(e)) return nullptr;
+  jobject thread = e->CallStaticObjectMethod(
+      at, e->GetStaticMethodID(at, "currentActivityThread", "()Landroid/app/ActivityThread;"));
+  if (!fine(e) || !thread) return nullptr;
+  jfieldID f = e->GetFieldID(at, "mActivities", "Landroid/util/ArrayMap;");
+  if (!fine(e)) return nullptr;
+  jobject map = e->GetObjectField(thread, f);
+  jmethodID size = method(e, map, "size", "()I");
+  if (!size) return nullptr;
+  for (int i = 0, n = e->CallIntMethod(map, size); i < n; ++i) {
+    jobject rec = get(e, map, "valueAt", "(I)Ljava/lang/Object;", i);
+    if (!rec) continue;
+    jclass rc = e->GetObjectClass(rec);
+    jfieldID paused = e->GetFieldID(rc, "paused", "Z");
+    if (!fine(e) || e->GetBooleanField(rec, paused)) continue;
+    jfieldID af = e->GetFieldID(rc, "activity", "Landroid/app/Activity;");
+    if (!fine(e)) continue;
+    jobject activity = e->GetObjectField(rec, af);
+    if (!activity || is(e, activity, "isFinishing") || is(e, activity, "isDestroyed")) continue;
+    const std::string name = utf(e, get(e, e->GetObjectClass(activity), "getName", "()Ljava/lang/String;"));
+    if (name.find("Loading") == std::string::npos) return activity;
+  }
+  return nullptr;
+}
+
+void toast(JNIEnv *e, const char *text) {
+  jclass c = e->FindClass("android/widget/Toast");
+  jobject t = e->CallStaticObjectMethod(
+      c, e->GetStaticMethodID(c, "makeText",
+                              "(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;"),
+      gActivity, e->NewStringUTF(text), 1);
+  if (fine(e)) run(e, t, "show", "()V");
+}
+void js(JNIEnv *e, const std::string &code) {
+  run(e, gWeb, "evaluateJavascript", "(Ljava/lang/String;Landroid/webkit/ValueCallback;)V", jstr(e, code),
+      static_cast<jobject>(nullptr));
+}
+
+std::string slurp(const fs::path &p) {
+  std::ifstream in(p, std::ios::binary);
+  return {std::istreambuf_iterator<char>(in), {}};
+}
+std::string base64(const std::string &in) {
+  static const char *t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  unsigned v = 0;
+  int bits = -6;
+  for (unsigned char c : in) {
+    v = (v << 8) | c;
+    for (bits += 8; bits >= 0; bits -= 6) out += t[(v >> bits) & 63];
+  }
+  if (bits > -6) out += t[((v << 8) >> (bits + 8)) & 63];
+  while (out.size() % 4) out += '=';
+  return out;
+}
+// One little-endian number out of level.dat, found by tag type and name.
+int64_t tag(const std::string &dat, char type, const std::string &name, size_t bytes) {
+  std::string key{type, char(name.size()), '\0'};
+  key += name;
+  const size_t at = dat.find(key);
+  int64_t v = 0;
+  if (at != std::string::npos && at + key.size() + bytes <= dat.size())
+    std::memcpy(&v, dat.data() + at + key.size(), bytes);
+  return v;
+}
+
+std::string menuData() {
+  auto worlds = nlohmann::json::array();
+  std::string servers;
+  for (const auto &root : gameFolders()) {
+    std::error_code ec;
+    for (fs::directory_iterator it(root / "minecraftWorlds", ec), end; !ec && it != end; it.increment(ec)) {
+      const std::string dat = slurp(it->path() / "level.dat");
+      if (dat.empty()) continue;
+      std::string name = slurp(it->path() / "levelname.txt");
+      name = name.substr(0, name.find_first_of("\r\n"));
+      nlohmann::json w = {{"id", it->path().filename().string()},
+                          {"n", name},
+                          {"m", tag(dat, 3, "GameType", 4)},
+                          {"t", tag(dat, 4, "LastPlayed", 8)}};
+      const std::string icon = slurp(it->path() / "world_icon.jpeg");
+      if (!icon.empty() && icon.size() < 300000) w["i"] = base64(icon);
+      worlds.push_back(std::move(w));
+    }
+    servers += slurp(root / "minecraftpe" / "external_servers.txt") + "\n";
+  }
+  logLine("dreams: %zu worlds", worlds.size());
+  const nlohmann::json data = {{"w", worlds}, {"s", servers}, {"cf", dreamsConfig()}};
+  return data.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+void drop(JNIEnv *e) {
+  if (gDialog) run(e, gDialog, "dismiss", "()V");  // a detached window only raises, and that is cleared
+  for (jobject *ref : {&gDialog, &gWeb, &gActivity}) {
+    if (*ref) e->DeleteGlobalRef(*ref);
+    *ref = nullptr;
+  }
+  gShown = gReady = false;
+  gLastTitle.clear();
+}
+
+void feed(JNIEnv *e) { js(e, "setW(" + menuData() + ");openMenu(0)"); }
+
+bool create(JNIEnv *e, jobject activity) {
+  jclass dc = e->FindClass("android/app/Dialog");
+  jclass wc = e->FindClass("android/webkit/WebView");
+  jclass style = e->FindClass("android/R$style");
+  const jint theme = e->GetStaticIntField(
+      style, e->GetStaticFieldID(style, "Theme_Translucent_NoTitleBar_Fullscreen", "I"));
+  jobject dialog = e->NewObject(dc, e->GetMethodID(dc, "<init>", "(Landroid/content/Context;I)V"), activity, theme);
+  if (!fine(e) || !dialog) return false;
+  jobject web = e->NewObject(wc, e->GetMethodID(wc, "<init>", "(Landroid/content/Context;)V"), activity);
+  if (!fine(e) || !web) return false;
+  jobject settingsObject = get(e, web, "getSettings", "()Landroid/webkit/WebSettings;");
+  run(e, settingsObject, "setJavaScriptEnabled", "(Z)V", JNI_TRUE);
+  run(e, web, "setBackgroundColor", "(I)V", jint(0xff020206));
+  std::string page = kDreamsHtml;
+  run(e, web, "loadDataWithBaseURL",
+      "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+      static_cast<jstring>(nullptr), jstr(e, page), e->NewStringUTF("text/html"), e->NewStringUTF("UTF-8"),
+      static_cast<jstring>(nullptr));
+  run(e, dialog, "setContentView", "(Landroid/view/View;)V", web);
+  run(e, dialog, "setCancelable", "(Z)V", JNI_FALSE);
+  gActivity = e->NewGlobalRef(activity);
+  gDialog = e->NewGlobalRef(dialog);
+  gWeb = e->NewGlobalRef(web);
+  return true;
+}
+
+void show(JNIEnv *e) {
+  jobject window = get(e, gDialog, "getWindow", "()Landroid/view/Window;");
+  run(e, window, "addFlags", "(I)V", 0x8);  // not focusable while appearing: bars stay hidden
+  run(e, gDialog, "show", "()V");
+  run(e, window, "setLayout", "(II)V", -1, -1);
+  run(e, get(e, window, "getDecorView", "()Landroid/view/View;"), "setSystemUiVisibility", "(I)V", 5894);
+  run(e, window, "clearFlags", "(I)V", 0x8);  // text fields need the keyboard
+  gShown = true;
+}
+void hide(JNIEnv *e) {
+  run(e, gDialog, "hide", "()V");
+  gShown = false;
+}
+
+// Deep links go straight to the game activity.
+void link(JNIEnv *e, const std::string &url) {
+  jclass uc = e->FindClass("android/net/Uri");
+  jobject uri = e->CallStaticObjectMethod(
+      uc, e->GetStaticMethodID(uc, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"), jstr(e, url));
+  jclass ic = e->FindClass("android/content/Intent");
+  jobject intent = e->NewObject(ic, e->GetMethodID(ic, "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V"),
+                                e->NewStringUTF("android.intent.action.VIEW"), uri);
+  if (!fine(e)) return;
+  get(e, intent, "setClass", "(Landroid/content/Context;Ljava/lang/Class;)Landroid/content/Intent;", gActivity,
+      e->GetObjectClass(gActivity));
+  run(e, gActivity, "onNewIntent", "(Landroid/content/Intent;)V", intent);
+  logLine("dreams link: %s", url.c_str());
+}
+std::string encode(JNIEnv *e, const std::string &s) {
+  jclass uc = e->FindClass("android/net/Uri");
+  jobject r = e->CallStaticObjectMethod(
+      uc, e->GetStaticMethodID(uc, "encode", "(Ljava/lang/String;)Ljava/lang/String;"), jstr(e, s));
+  return fine(e) ? utf(e, r) : std::string();
+}
+
+// A real touch on our own window. Must not run on the main thread.
+void tapThread(float x, float y) {
+  JNIEnv *e = nullptr;
+  if (gVm->AttachCurrentThread(&e, nullptr) != JNI_OK) return;
+  jclass clock = e->FindClass("android/os/SystemClock");
+  jclass motion = e->FindClass("android/view/MotionEvent");
+  jclass inst = e->FindClass("android/app/Instrumentation");
+  jobject instrumentation = e->NewObject(inst, e->GetMethodID(inst, "<init>", "()V"));
+  jmethodID uptime = e->GetStaticMethodID(clock, "uptimeMillis", "()J");
+  jmethodID obtain = e->GetStaticMethodID(motion, "obtain", "(JJIFFI)Landroid/view/MotionEvent;");
+  jmethodID source = e->GetMethodID(motion, "setSource", "(I)V");
+  jmethodID send = e->GetMethodID(inst, "sendPointerSync", "(Landroid/view/MotionEvent;)V");
+  const jlong down = e->CallStaticLongMethod(clock, uptime);
+  for (jint action = 0; action <= 1 && fine(e); ++action) {  // 0 down, 1 up
+    if (action) usleep(70000);
+    jobject event = e->CallStaticObjectMethod(motion, obtain, down, e->CallStaticLongMethod(clock, uptime),
+                                              action, x, y, 0);
+    e->CallVoidMethod(event, source, 0x1002);  // touchscreen
+    e->CallVoidMethod(instrumentation, send, event);
+    if (!fine(e)) logLine("dreams: the tap was refused");
+  }
+  gVm->DetachCurrentThread();
+}
+
+// Surface pixels to screen pixels, then tap.
+bool press(JNIEnv *e, const ButtonSpot &spot) {
+  jobject window = get(e, gActivity, "getWindow", "()Landroid/view/Window;");
+  jobject decor = get(e, window, "getDecorView", "()Landroid/view/View;");
+  if (!decor) return false;
+  jmethodID width = method(e, decor, "getWidth", "()I"), height = method(e, decor, "getHeight", "()I");
+  jmethodID location = method(e, decor, "getLocationOnScreen", "([I)V");
+  if (!width || !height || !location) return false;
+  const int w = e->CallIntMethod(decor, width), h = e->CallIntMethod(decor, height);
+  jintArray at = e->NewIntArray(2);
+  e->CallVoidMethod(decor, location, at);
+  jint pos[2] = {0, 0};
+  e->GetIntArrayRegion(at, 0, 2, pos);
+  if (!fine(e) || w <= 0 || h <= 0 || spot.surfaceW <= 0 || spot.surfaceH <= 0) return false;
+  std::thread(tapThread, pos[0] + spot.x * w / spot.surfaceW, pos[1] + spot.y * h / spot.surfaceH).detach();
+  return true;
+}
+
+// Bedrock "unconnected ping": the server answers with its own MOTD.
+void ping(std::string id) {
+  std::string reply;
+  const size_t colon = id.rfind(':');
+  addrinfo hint{}, *found = nullptr;
+  hint.ai_family = AF_INET;
+  hint.ai_socktype = SOCK_DGRAM;
+  if (colon != std::string::npos &&
+      !getaddrinfo(id.substr(0, colon).c_str(), id.substr(colon + 1).c_str(), &hint, &found) && found) {
+    const int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    const timeval wait{3, 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
+    const unsigned char packet[33] = {1,    0,    0,    0,    0,    0,    0,    0,    0,
+                                      0x00, 0xff, 0xff, 0x00, 0xfe, 0xfe, 0xfe, 0xfe, 0xfd,
+                                      0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78, 'G',  'V'};
+    unsigned char in[1500];
+    sendto(fd, packet, sizeof packet, 0, found->ai_addr, found->ai_addrlen);
+    const ssize_t n = recv(fd, in, sizeof in, 0);
+    if (n > 35 && in[0] == 0x1c)
+      reply.assign(reinterpret_cast<char *>(in) + 35, std::min<size_t>(size_t(n) - 35, (in[33] << 8) | in[34]));
+    close(fd);
+    freeaddrinfo(found);
+  }
+  std::lock_guard g(gPingLock);
+  gPingId = id;
+  gPingText = reply;
+}
+
+void command(JNIEnv *e, const std::string &c) {
+  const auto rest = [&](const char *prefix, std::string &out) {
+    if (c.rfind(prefix, 0) != 0) return false;
+    out = c.substr(std::strlen(prefix));
+    return true;
+  };
+  std::string v;
+  logLine("dreams command: %.80s", c.c_str());
+  if (c == "ready") {
+    gReady = true;
+    feed(e);
+  } else if (c == "close") {
+    hide(e);
+  } else if (rest("play:", v)) {
+    link(e, "minecraft://?load=" + encode(e, v.substr(0, v.find('|'))));  // page stays up as loading show
+  } else if (rest("server:", v)) {
+    const size_t at = v.rfind(':');
+    if (at != std::string::npos)
+      link(e, "minecraft://connect/?serverUrl=" + v.substr(0, at) + "&serverPort=" + v.substr(at + 1));
+  } else if (c == "tap:create") {
+    hide(e);  // show the game again, then press its own button
+    findCreateButton();
+    gCreating = true;
+  } else if (c == "tap:realms") {
+    hide(e);
+    toast(e, "Tap the Realms tab");
+  } else if (c == "serverstab") {
+    hide(e);
+    link(e, "minecraft://openServersTab");
+  } else if (rest("realm:", v)) {
+    hide(e);
+    link(e, "minecraft://acceptRealmInvite?inviteID=" + encode(e, v));
+  } else if (rest("add:", v)) {
+    hide(e);
+    link(e, "minecraft://?addExternalServer=" + encode(e, v));
+  } else if (rest("ping:", v)) {
+    std::thread(ping, v).detach();
+  } else if (rest("config:", v)) {
+    setDreamsConfig(v);
+  }
+}
+
+void tick(JNIEnv *e) {
+  if (gCreating) {
+    ButtonSpot spot;
+    const int state = pollCreateButton(spot);
+    if (state != 0) {
+      gCreating = false;
+      if (state < 0 || !press(e, spot)) toast(e, "Tap Create New");  // old behaviour
+    }
+  }
+  const bool world = settings().space && worldScreenOpen();
+  if (!gShown) {
+    gAway = world ? 0 : gAway + 1;
+    if (gAway > 4) gArmed = true;  // left the Play screen: open again next time
+    if (!world || !gArmed) return;
+  }
+  jobject activity = currentActivity(e);
+  if (gDialog && activity && !e->IsSameObject(activity, gActivity)) drop(e);
+  if (!gShown) {
+    if (!activity || (!gDialog && !create(e, activity))) return;
+    show(e);
+    gArmed = false;
+    if (gReady) feed(e);  // fresh world list every time it opens
+    return;
+  }
+  std::string title = utf(e, get(e, gWeb, "getTitle", "()Ljava/lang/String;"));
+  const size_t mark = title.rfind('#');
+  if (mark != std::string::npos && title != gLastTitle) {
+    gLastTitle = title;
+    command(e, title.substr(0, mark));
+  }
+  std::lock_guard g(gPingLock);
+  if (!gPingId.empty()) {
+    js(e, "setInfo(" + jsText(gPingId) + "," + jsText(gPingText) + ")");
+    gPingId.clear();
+  }
+}
+
+int onTimer(int fd, int, void *) {
+  uint64_t n = 0;
+  (void)read(fd, &n, sizeof n);
+  JNIEnv *e = nullptr;
+  if (gVm->GetEnv(reinterpret_cast<void **>(&e), JNI_VERSION_1_6) == JNI_OK && e->PushLocalFrame(64) == 0) {
+    tick(e);
+    e->PopLocalFrame(nullptr);
+  }
+  return 1;
+}
+void attach(int = 0) {
+  if (ALooper *looper = ALooper_forThread())
+    ALooper_addFd(looper, gTimer, ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT, onTimer, nullptr);
+}
+}  // namespace
+
+void startDreams(JavaVM *vm) {
+  if (!vm || gTimer >= 0) return;
+  gVm = vm;
+  gTimer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
+  const itimerspec every{{0, 250000000}, {1, 0}};
+  timerfd_settime(gTimer, 0, &every, nullptr);
+  if (gettid() == getpid()) return attach();
+  // Views belong to the main thread: run attach() there once.
+  logLine("dreams: moving to the main thread");
+  struct sigaction action {};
+  action.sa_handler = attach;
+  action.sa_flags = SA_RESTART;
+  sigaction(SIGUSR2, &action, nullptr);
+  syscall(SYS_tgkill, getpid(), getpid(), SIGUSR2);
+}
+void stopDreams() {
+  if (gTimer < 0) return;
+  close(gTimer);  // also leaves the looper
+  gTimer = -1;
+}
+}  // namespace gvidra

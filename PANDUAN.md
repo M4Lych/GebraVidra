@@ -1,0 +1,101 @@
+# Panduan perubahan GVidra 3.3.0
+
+Status: **belum di-compile penuh dan belum dicoba di HP.** `splash.cpp` dan `marker.cpp`
+hanya dicek sintaksnya dengan header Android tiruan, dan `scene.hpp` dicompile di komputer.
+`assets.cpp`, `dreams.cpp`, `intro.cpp`, `render.cpp` baru dibaca ulang saja.
+Build pertama di GitHub adalah tes sebenarnya.
+
+## 1. Apa yang berubah
+
+**Loading screen.** Bagian pertama animasi pembuka (latar biru, huruf GVIDRA) diganti
+videomu selama 5 detik, 2560x1440, dengan suara. Setelah itu jendela terbuka ke gua,
+judul, dan loading bar seperti semula. Teks "BY M4LYCH" dipindah ke bagian bawah.
+Video utuh tidak dipotong; sisa layar yang lebih lebar diisi warna tepi videonya.
+Kalau HP gagal memutar video, animasi lama yang tampil.
+
+**Video tertanam di `libGVidra.so`.** Tidak ada file video di folder mod yang bisa ditukar.
+
+**Tombol Create New di menu solar system.** "+ New World" dan "Create New World" (matahari)
+menutup menu, lalu mod menekan sendiri tombol asli `create_new_world_button` milik game.
+Jadi `$pressed_button_name` (`button.menu_local_world_create` atau
+`button.new_world_upload`) tetap diatur oleh game. Tombol JSON UI tidak bisa dipanggil
+langsung dari kode, makanya caranya lewat sentuhan otomatis. `play_screen` bisa
+terlihat sekejap. Kalau tombol tidak ketemu, muncul pesan "Tap Create New".
+
+## 2. File yang diubah
+
+| File | Perubahan |
+|---|---|
+| `assets/splash.mp4` | baru, videomu |
+| `src/splash.cpp`, `splash.hpp` | baru, menanam, memutar, dan menggambar video |
+| `src/intro.cpp` | urutan: video, jendela, gua |
+| `src/scene.hpp` | `intro()` dipecah jadi `rim()` dan `front()` |
+| `src/render.cpp` | reset video saat konteks GL dibuat ulang |
+| `src/assets.cpp` | `markCreate()`: titik warna 4x4 di dekat tombol Create |
+| `src/marker.cpp`, `marker.hpp` | mencari titik itu di layar |
+| `src/dreams.cpp` | perintah `tap:create`, fungsi `press()` dan `tapThread()` |
+| `src/dreams_html.hpp` | tombol mengirim `tap:create` |
+| `src/mod.cpp` | versi, `stopSplash()` |
+| `CMakeLists.txt` | `splash.cpp`, path video, library `aaudio` |
+| `manifest.json`, `CHANGELOG.md` | versi 3.3.0 |
+
+Untuk melihat baris per baris, buka `perubahan.diff`.
+
+## 3. Mengedit sendiri
+
+| Ingin | Ubah |
+|---|---|
+| Ganti video | timpa `assets/splash.mp4` (H.264 + AAC). Kalau ukurannya bukan 2560x1440, ubah angka di `startSplash()` |
+| Lama video (misal hanya huruf jatuh, sekitar 2.2 detik) | `kVideoSeconds` di `src/intro.cpp`, contoh `2.2f` |
+| Matikan suara | `kSound = false` di `src/splash.cpp` |
+| Lama transisi jendela | `kWindowSeconds` di `src/intro.cpp` |
+| Teks Discord atau kredit | `front()` di `src/scene.hpp` |
+| Titik sentuh meleset | angka `14 * unit` di `searchCreate()`, `src/marker.cpp` |
+
+Setiap perubahan, termasuk ganti video, harus di-build ulang.
+
+## 4. Build dari HP (GitHub Codespaces)
+
+1. Buat repo baru di GitHub (centang "Add a README").
+2. Tombol **Code > Codespaces > Create codespace**.
+3. Upload `GVidra-source-3_3_0.zip` ke daftar file (tekan lama > Upload).
+4. Di terminal jalankan:
+
+```sh
+unzip -o GVidra-source-3_3_0.zip && rm GVidra-source-3_3_0.zip
+chmod +x tools/*.sh
+git add -A && git commit -m "GVidra 3.3.0" && git push
+```
+
+5. Buka tab **Actions**, tunggu build hijau, unduh **GVidra-levipack** di Artifacts.
+6. Ekstrak zip itu, lalu import `.levipack` di LeviLauncher.
+
+Kalau build merah, salin baris yang berisi `error:` dan kirim ke saya.
+
+Paket ini tidak ditandatangani kecuali kamu punya private key dan menyimpannya
+sebagai secret `GVIDRA_SIGNING_KEY`.
+
+## 5. Tes dan cek log
+
+Log: `Download/GVidra/logs/gvidra.log`
+
+| Baris log | Artinya |
+|---|---|
+| `splash: video decoder unavailable` | HP tidak bisa decode videonya |
+| `splash: no picture` | video terlambat, animasi lama dipakai |
+| `create button marked: 0` | nama tombol di versi MCBE-mu berbeda |
+| `create button at X,Y` | tombol ketemu dan akan ditekan |
+| `create button not found on screen` | tombol tidak terlihat (tab lain atau Ore UI) |
+| `dreams: the tap was refused` | Android menolak sentuhan otomatis |
+
+- Layar pembuat dunia butuh ForceCloseOreUI, sama seperti sebelumnya.
+- Kalau game macet saat loading, sebagian video bisa terlewat karena videonya
+  mengikuti waktu nyata.
+
+## 6. Batasan
+
+- Menanam video mencegah orang menukar file di folder. Orang yang membongkar `.so`
+  atau build ulang dari source tetap bisa menggantinya.
+- GVidra berlisensi GPL-3.0: kalau `.levipack` hasil ubahan dibagikan, source-nya juga
+  harus tersedia, `LICENSE`/`NOTICE` tetap ada, M4Lych tetap dikreditkan, dan tandai
+  bahwa itu versi modifikasi.

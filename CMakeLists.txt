@@ -7,7 +7,11 @@ FetchContent_Declare(preloader_android
   GIT_REPOSITORY https://github.com/LiteLDev/preloader-android.git
   GIT_TAG cc08b40a31471d3e2dedb267f5f17b28da2b0604)
 FetchContent_MakeAvailable(preloader_android)
-add_library(GVidra SHARED src/mod.cpp src/render.cpp src/player.cpp src/library.cpp src/assets.cpp src/intro.cpp src/shader.cpp src/theme.cpp src/platform.cpp src/fco.cpp src/horizon.cpp src/cosmetics.cpp src/pausepanel.cpp)
+add_library(GVidra SHARED src/mod.cpp src/assets.cpp src/render.cpp src/player.cpp
+  src/library.cpp src/intro.cpp src/shader.cpp src/overlay.cpp src/gacha.cpp
+  src/dlc.cpp src/gamefiles.cpp src/platform.cpp src/horizon.cpp src/marker.cpp src/dreams.cpp src/splash.cpp)
+target_compile_definitions(GVidra PRIVATE GVIDRA_SPLASH="${CMAKE_CURRENT_SOURCE_DIR}/assets/splash.mp4")
+set_source_files_properties(src/splash.cpp PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/splash.mp4)
 target_compile_options(GVidra PRIVATE -O3 -Wall -fvisibility=hidden)
 target_include_directories(GVidra SYSTEM PRIVATE third_party)
-target_link_libraries(GVidra PRIVATE z android nlohmann_json::nlohmann_json preloader log EGL GLESv3 mediandk)
+target_link_libraries(GVidra PRIVATE z android nlohmann_json::nlohmann_json preloader log EGL GLESv3 mediandk aaudio)

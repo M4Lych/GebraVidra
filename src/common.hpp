@@ -22,7 +22,7 @@ struct Settings {
   std::atomic<int> dim{15}, maxFps{60}, imageSeconds{10}, show{kShowAll};
   std::atomic<float> speed{1.0f};
   // audio and loading screen
-  std::atomic<bool> sound{false}, loading{true}, loadingSound{true};
+  std::atomic<bool> sound{false}, loading{true};  // loading: the opening animation
   std::atomic<int> volume{50};
   // interface theme
   std::atomic<bool> theme{true};
@@ -31,12 +31,14 @@ struct Settings {
   std::atomic<int> shaderPower{80}, glow{50}, vignette{40}, crisp{30}, warmth{50};
   std::atomic<int> tapEffect{2};  // 0 off, 1 menus, 2 everywhere
   std::atomic<bool> layouts{true}, embers{true};
+  std::atomic<bool> space{true}, planetCube{false};  // world picker
   std::atomic<bool> noFog{true};
   std::atomic<int> viewChunks{0};  // 0 = keep the game's own setting
   // technical
   std::atomic<bool> debug{false}, cpuOnly{false};
   std::atomic<uint32_t> revision{0};  // bumps when the playlist changes
   std::mutex textLock;
+  std::string dreams = "{}";        // Dreams menu options (JSON)
   std::string single;              // config key "GVidra": show only this file
   std::string pack;                // active theme pack, "" = default
   std::atomic<bool> safeMode{false};
@@ -68,7 +70,6 @@ void reloadConfigIfChanged();
 void startLibrary(const std::filesystem::path &modDir, const std::string &modId);
 void stopLibrary();
 std::vector<std::filesystem::path> playlist();
-std::filesystem::path introClip();
 std::filesystem::path activePack();
 
 bool installOverrides(const std::filesystem::path &folder, const std::filesystem::path &pack, bool theme);

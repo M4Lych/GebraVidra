@@ -1,8 +1,12 @@
 #include "common.hpp"
-#include "cosmetics.hpp"
+#include "dlc.hpp"
+#include "dreams.hpp"
+#include "gacha.hpp"
+#include "gamefiles.hpp"
 #include "horizon.hpp"
 #include "intro.hpp"
 #include "platform.hpp"
+#include "splash.hpp"
 
 #include <android/log.h>
 #include <pl/Mod.hpp>
@@ -68,14 +72,13 @@ public:
       const auto file = mSelf.getModDir() / "override" / "textures" / "ui" / old;
       if (std::filesystem::remove(file, ec)) gvidra::logLine("removed old button skin %s", old);
     }
-    gvidra::logLine("GVidra 2.8.0 (2026-12-25) - (c) 2026 M4Lych");
+    gvidra::logLine("GVidra 3.3.0 (2026-12-29) - (c) 2026 M4Lych");
     return true;
   }
   bool enable() {
     gvidra::setJavaVm(mSelf.getJavaVM());
     const bool unstable = gvidra::startGuard(mSelf.getModDir());
     gvidra::settings().safeMode = unstable;
-    gvidra::startCosmetics(mSelf.getModDir());
     gvidra::startLibrary(mSelf.getModDir(), mSelf.getId());
     if (unstable) {
       gvidra::logLine("safe mode: the last two starts did not finish");
@@ -83,7 +86,9 @@ public:
     } else {
       auto &s = gvidra::settings();
       gvidra::applyViewDistance(gvidra::gameFolders(), s.viewChunks);
-      if (s.theme || s.noFog || gvidra::anyCosmetic())
+      gvidra::installDlcContent(mSelf.getModDir(), gvidra::activePack());
+      gvidra::startGacha(mSelf.getModDir(), gvidra::activePack());
+      if (s.theme || s.noFog || s.space)
         gvidra::installOverrides(mSelf.getModDir() / "override", gvidra::activePack(), s.theme);
     }
     if (!gvidra::installHooks()) {
@@ -91,16 +96,18 @@ public:
       gvidra::removeHooks();
       return true;  // the start screen and settings still work
     }
+    gvidra::startDreams(mSelf.getJavaVM());
     gvidra::startTouch();
-    if (gvidra::settings().enabled && !gvidra::introClip().empty()) gvidra::beginIntro();
+    if (!unstable && gvidra::settings().loading) gvidra::beginIntro();
     gvidra::startPlayer(mSelf.getJavaVM());
     return true;
   }
   bool disable() {
-    gvidra::endIntro("mod disabled");
+    gvidra::stopDreams();
     gvidra::stopPlayer();
     gvidra::stopLibrary();
     gvidra::removeHooks();
+    gvidra::stopSplash();
     gvidra::removeOverrides();
     return true;
   }
