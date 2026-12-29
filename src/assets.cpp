@@ -104,13 +104,30 @@ std::string addMarker(const std::string &text, const char *screen, int r, int g,
   return text;
 }
 
-// The Play screen keeps only Create New World (centre) and a back button.
+// One category per Play screen, built on the vanilla tabs:
+//  Worlds  only Create New World and Back (the GebraVidra menu sits on top)
+//  Realms / Servers  the game's own content; "Back" selects Worlds again
+// The two invisible toggles in the lower corners are tapped by dreams.cpp.
 const char *kPlayScreen = R"({
- "play_screen_content": {"type": "panel", "size": ["100%", "100%"], "controls": [
-  {"gv_bg": {"type": "image", "texture": "textures/ui/White", "color": [0.02, 0.03, 0.08], "layer": 0}},
-  {"gv_create@common_buttons.light_text_button": {"size": [180, 32], "layer": 5,
+ "common_play_screen_panel": {"type": "panel", "size": ["100% - 16px", "100% - 12px"]},
+ "close_navigation_tab": {"type": "panel", "size": [0, 0]},
+ "default_tab_navigation_panel_layout@play.common_tab_navigation_panel_layout": {"controls": [
+  {"world_navigation_tab@play.world_navigation_tab": {"size": [100, "100%"], "$tab_text_name": "Back"}},
+  {"friends_navigation_tab@play.friends_navigation_tab": {"size": [0, "100%"], "visible": false}},
+  {"server_navigation_tab@play.server_navigation_tab": {"size": [0, "100%"], "visible": false}}
+ ]},
+ "worlds_tab_content_panel@play.common_tab_content_panel": {
+  "$visible_bind_toggle_source_control": "world_navigation_tab_toggle",
+  "controls": [
+  {"gv_to_servers@play.server_navigation_tab": {"$tab_view_binding_name": "gv_servers_toggle",
+    "size": ["30%", "25%"], "anchor_from": "bottom_left", "anchor_to": "bottom_left", "layer": 1}},
+  {"gv_to_realms@play.friends_navigation_tab": {"$tab_view_binding_name": "gv_realms_toggle",
+    "size": ["30%", "25%"], "anchor_from": "bottom_right", "anchor_to": "bottom_right", "layer": 1}},
+  {"gv_bg": {"type": "image", "texture": "textures/ui/White", "color": [0.02, 0.03, 0.08],
+    "size": ["100% + 40px", "100% + 80px"], "layer": 20}},
+  {"gv_create@common_buttons.light_text_button": {"size": [180, 32], "offset": [0, -13], "layer": 30,
     "$button_text": "Create New World", "$pressed_button_name": "button.menu_local_world_create"}},
-  {"gv_back@common_buttons.light_text_button": {"size": [90, 32], "offset": [-150, 0], "layer": 5,
+  {"gv_back@common_buttons.light_text_button": {"size": [90, 32], "offset": [-150, -13], "layer": 30,
     "$button_text": "Back", "$pressed_button_name": "button.menu_exit"}}
  ]}
 })";
@@ -167,12 +184,10 @@ Data patchArchive(std::string_view in, const std::string &folder, bool fog = fal
     auto it = gUi.find(folder + name);
     if (it == gUi.end()) it = gUi.find(name);
     if (it == gUi.end()) return false;
-    if (name == "play_screen.json")  // the game's own file, needed to restyle its tabs
-      std::ofstream("/storage/emulated/0/Download/GVidra/logs/play_screen_vanilla.json", std::ios::trunc) << content;
     content = merge(content, it->second);
     if (name == "start_screen.json") content = addMarker(content, "start_screen_content", 201, 19, 140);
     if (name == "play_screen.json" && settings().space)
-      content = addMarker(merge(content, kPlayScreen), "play_screen_content", 19, 201, 87);
+      content = addMarker(merge(content, kPlayScreen), "worlds_tab_content_panel", 19, 201, 87);
     logLine("archive entry replaced: %s", name.c_str());
     return true;
   }, {});
