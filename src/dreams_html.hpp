@@ -178,6 +178,16 @@ function tabs(){$('#open').style.display=G?'':'none';$('#open').textContent=G==1
 [...$('#tabs').children].forEach((b,i)=>b.onclick=()=>{if(i==G)return;G=i;page=0;sel=null;$('#card').style.display='none';tabs();build();cam=[cam[0]+40,cam[1]+20,cam[2]+40]});
 $('#q').oninput=()=>{page=0;sel=null;$('#card').style.display='none';build()};
 $('#new').onclick=()=>G==1?addServer():G==0?go('tap:create'):select(sys[0]);$('#back').onclick=close_;$('#open').onclick=()=>{send(G==1?'tap:servers':'tap:realms');away()};
+window.onerror=(m,u,l)=>{send('log:js '+String(m).replace(/#/g,'')+' @'+l)};
+let drag=null,zoom=1,pinch=0;const fingers=new Map();
+const lift=e=>{fingers.delete(e.pointerId);if(fingers.size<2)pinch=0};cv.onpointercancel=e=>{lift(e);drag=null};
+cv.onpointerdown=e=>{fingers.set(e.pointerId,e);if(fingers.size>1){drag=null;return}drag={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY};cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(fingers.has(e.pointerId))fingers.set(e.pointerId,e);if(fingers.size==2){const[a,b]=[...fingers.values()],d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(pinch)zoom=Math.min(Math.max(2.5,(maxR()*2.2+10)/440),Math.max(.2,zoom*pinch/d));pinch=d;return}if(!drag||state!='idle')return;yaw-=(e.clientX-drag.x)*.006;pitch=Math.min(1.3,Math.max(.12,pitch+(e.clientY-drag.y)*.004));drag.x=e.clientX;drag.y=e.clientY};
+cv.onpointerup=e=>{lift(e);if(!drag)return;const moved=Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>14;drag=null;if(state=='ready'){state='spawn';t0=now;$('#msg').textContent='';return}if(moved||state!='idle')return;
+let best=null,bd=1e9;for(const s of sys){if(!s.sc)continue;const d=Math.hypot(e.clientX-s.sc[0],e.clientY-s.sc[1]);if(d<Math.max(30,s.sc[2]+12)&&d<bd){bd=d;best=s}}best?select(best):unselect()};
+const PTS=Array.from({length:220},(_,i)=>{const r=rng(i+3),d=[r()-.5,r()-.5,r()-.5],l=Math.hypot(...d);return{d:d.map(v=>v/l),r:r(),x:r()-.5,y:r()-.5}});
+let white;{const c=document.createElement('canvas');c.width=c.height=1;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,1,1);white=makeTex(c)}
+let last=0;
 function frame(ms){requestAnimationFrame(frame);if(document.body.className=='closed')return;now=ms/1000;const dt=Math.min(.05,now-last);last=now;
 const W=innerWidth,H=innerHeight,d=Math.min(devicePixelRatio,2);if(cv.width!=(W*d|0)){cv.width=W*d;cv.height=H*d}gl.viewport(0,0,cv.width,cv.height);
 gl.clearColor(.006,.008,.016,1);gl.clear(16640);const P=persp(.8,W/H),k=now-t0;

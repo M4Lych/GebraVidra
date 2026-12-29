@@ -1,5 +1,8 @@
 # GVidra changelog
 
+## 3.7.1 - 2026-12-29
+- Fixed the black, frozen menu (script lines lost in 3.6.0: "last is not defined", touch controls)
+
 ## 3.7.0 - 2026-12-29
 - Servers and Realms each open as their own vanilla screen; Back returns to the GebraVidra menu
 - Built from the game's own play_screen.json

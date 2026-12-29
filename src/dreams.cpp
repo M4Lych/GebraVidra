@@ -321,7 +321,7 @@ void backThread() {
 void leaveThenLink(JNIEnv *e, const std::string &url) {
   hide(e);
   gLink = url;
-  gBackAt = nowMs() + 60;
+  gBackAt = nowMs() + 16;
 }
 
 // Surface pixels to screen pixels, then tap.
@@ -392,11 +392,11 @@ void command(JNIEnv *e, const std::string &c) {
       leaveThenLink(e, "minecraft://connect/?serverUrl=" + v.substr(0, at) + "&serverPort=" + v.substr(at + 1));
   } else if (c == "tap:create") {
     hide(e);  // the Play screen below holds one button, in the centre
-    gPressAt = nowMs() + 60;
+    gPressAt = nowMs() + 16;
     gPressX = gPressY = 0.5f;
   } else if (c == "tap:servers" || c == "tap:realms") {
     hide(e);
-    gPressAt = nowMs() + 60;
+    gPressAt = nowMs() + 16;
     gPressX = c == "tap:servers" ? 0.17f : 0.83f;
     gPressY = 0.84f;
   } else if (rest("realm:", v)) {
@@ -418,7 +418,7 @@ void tick(JNIEnv *e) {
   if (gBackAt && nowMs() > gBackAt) {
     gBackAt = 0;
     std::thread(backThread).detach();
-    gLinkAt = nowMs() + 200;
+    gLinkAt = nowMs() + 90;
   }
   if (gLinkAt && nowMs() > gLinkAt && gActivity) {
     gLinkAt = 0;
