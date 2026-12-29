@@ -32,11 +32,9 @@ button,input{border-radius:0;border-color:#ffffff33;background:#05080fb3}button{
 dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0;border-block:1px solid #ffffff1f;padding:5px 0}dt{font-size:8px;letter-spacing:.2em;text-transform:uppercase;opacity:.55;align-self:center}dd{text-align:right;font-variant-numeric:tabular-nums}
 .tag{text-transform:uppercase;font-size:9px;letter-spacing:.2em}.tag:before{border-radius:0;transform:rotate(45deg);width:5px;height:5px;margin-top:-3px}
 #hud{position:fixed;right:14px;bottom:10px;text-align:right;font:8px/1.6 monospace;letter-spacing:.18em;color:#8fb4ffaa;pointer-events:none}.busy #hud{display:none}
-nav{display:none}header b{margin-right:auto}
-#hub{display:none;position:fixed;inset:0;z-index:20;background:radial-gradient(circle at 50% 40%,#14254a,#020206 70%)}#hub.on{display:block}
-#hub button{position:absolute;top:50%;left:50%;height:40px;transform:translate(-50%,-50%);width:190px;font-size:11px}#hub #hb{width:100px;margin-left:-156px}
+#card,#list,header,#foot,canvas{animation:none!important}
 </style></head><body><canvas id="c"></canvas><div id="tags"></div><header><b id="title">GebraVidra</b><nav id="tabs"><button class="on">Worlds</button><button>Servers</button><button>Realms</button></nav><button id="back">Close</button></header>
-<input id="q" placeholder="Search"><div id="list"></div><div id="card"></div><div id="foot"><button id="new">+ New World</button><button id="srv">Server</button><button id="rlm">Realms</button><button id="shape"></button><button id="fx"></button></div><div id="ret"></div><div id="hud"></div><div id="msg"></div><div id="flash"></div><div id="hit"></div><div id="hub"><button id="hb">Kembali</button><button id="hc" class="go">Create New World</button></div>
+<input id="q" placeholder="Search"><div id="list"></div><div id="card"></div><div id="foot"><button id="new">+ New World</button><button id="open" style="display:none"></button><button id="shape"></button><button id="fx"></button></div><div id="ret"></div><div id="hud"></div><div id="msg"></div><div id="flash"></div><div id="hit"></div>
 <script>
 let DATA={w:[],s:""};const demo=!DATA;
 if(demo)DATA={w:['Tokyo Racecourse','Race Track 1.5x','My World','Redstone Lab','Frozen Peaks','Nether Outpost','Sky Base',...Array.from({length:17},(_,i)=>'World '+(i+8))].map((n,i)=>({id:'demo'+i,n,m:i%2,t:1798200000-i*86400})),s:'1:Example SMP:play.example.net:19132:0\n2:Friendly Craft:mc.example.org:19132:0\n'};
@@ -131,7 +129,7 @@ else{const R=i%3?.8+(r()-.5)*.2:d*.25;x=Math.cos(a)*R;z=Math.sin(a)*R;y*=.08}
 o.push(x,y,z,0,1,0,0,0)}return GAL[key]=mesh(o,0)}
 const SPOTS=[[-90,20,-40],[330,-90,60],[-430,110,120],[140,160,-330],[-210,-150,300],[470,120,-220],[90,-60,380],[-500,-40,-280],[260,200,260],[-60,230,-520]];
 const disk=mesh((o=>{const P=(a,q)=>{const R=1.35+q*2.4;return[Math.cos(a)*R,0,Math.sin(a)*R,0,1,0,a/6.2832,q]};for(let i=0;i<128;i++){const a=i/128*6.2832,b=(i+1)/128*6.2832;for(const p of[[a,0],[a,1],[b,1],[a,0],[b,1],[b,0]])o.push(...P(...p))}return o})([]));
-let G=0,page=0,sys=[],sel=null,lines=[],yaw=.5,pitch=.55,cam=[0,60,90],aim=[0,0,0],state='idle',t0=0,now=0,msgNo=0,swap=0;
+var snap=1;let G=0,page=0,sys=[],sel=null,lines=[],yaw=.5,pitch=.55,cam=[0,60,90],aim=[0,0,0],state='idle',t0=0,now=0,msgNo=0,swap=0;
 const send=s=>{document.title=s+'#'+(++msgNo)};
 const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))%9973,7);
 const match=n=>n.toLowerCase().includes($('#q').value.trim().toLowerCase());
@@ -159,7 +157,7 @@ if(s.kind=='world'&&s.icon){const im=el('img','',c);im.src='data:image/jpeg;base
 if(s.kind=='world'){const t=el('dl','',c);for(const[a,b]of[['Class',s.label],['Diameter',(s.size*2874|0).toLocaleString('en-US')+' km'],['Orbit',(s.r/134).toFixed(2)+' AU'],['Period',Math.round(365*Math.pow(s.r/134,1.5)).toLocaleString('en-US')+' d']]){el('dt',a,t);el('dd',b,t)}}
 if(s.kind=='server'){el('p',s.info=='Featured server'?'Details and joining are handled by the game\u2019s Servers tab.':'A server from your saved list.',c);el('p',s.id,c);const m=el('p','Asking the server…',c);m.id='motd';send('ping:'+s.id);if(demo)m.textContent='Live message and player count appear inside the game.'}if(s.when)el('p','Last played '+new Date(s.when*1000).toLocaleDateString('en-US'),c);
 if(s.kind=='realms'){const code=input(c,'Invite code');action(c,'Join Realm',()=>{const v=code.value.replace(/[^\w-]/g,'');if(v)go('realm:'+v);else code.focus()},1);}
-else if(s.kind=='create'){c.children[1].textContent='Opens the game\u2019s own world creator.';action(c,'Create New World',()=>hub(1),1)}
+else if(s.kind=='create'){c.children[1].textContent='Opens the game\u2019s own world creator.';action(c,'Create New World',()=>go('tap:create'),1)}
 else action(c,s.kind=='world'?'Play':'Join',()=>go(s.kind=='world'?'play:'+s.id+'|'+[...DATA.w].sort((a,b)=>b.t-a.t).findIndex(w=>w.id==s.id):'server:'+s.id),1);
 action(c,'Close',unselect);build();sel=sys.find(x=>x.id==s.id&&x.kind==s.kind)||sel}
 function addServer(){unselect();const c=panel('Add Server','Saved to your Minecraft server list');const n=input(c,'Name'),a=input(c,'Address'),p=input(c,'Port','19132');
@@ -175,24 +173,11 @@ const prefs=()=>{CFG.planetShape=CUBIC?'cube':'sphere';CFG.effects=FX;labels();b
 $('#shape').onclick=()=>{CUBIC=1-CUBIC;sel=null;$('#card').style.display='none';prefs()};$('#fx').onclick=()=>{FX=(FX+1)%3;prefs()};labels();
 window.setInfo=(addr,t)=>{const m=$('#motd');if(!m||!sel||sel.id!=addr)return;const f=t.split(';'),clean=x=>(x||'').replace(/\u00a7./g,'');m.textContent=f.length>5?clean(f[1])+(f[7]?' \u2014 '+clean(f[7]):'')+' \u00b7 '+f[4]+'/'+f[5]+' players \u00b7 '+f[3]:'The server did not answer.'};
 window.setW=d=>{DATA=d;if(d.cf){try{applyCfg(JSON.parse(d.cf));labels()}catch(e){send('log:config.json is not valid JSON')}}build();};
-window.openMenu=g=>{document.body.className='';$('#hub').classList.remove('on');G=g||0;page=0;tabs();home();cam=[0,60,90]};
-function goTab(i){G=i;page=0;sel=null;$('#card').style.display='none';tabs();build();cam=[0,60,90]}
-function tabs(){$('#back').textContent=G?'Kembali':'Tutup';$('#srv').style.display=$('#rlm').style.display=G?'none':'';[...$('#tabs').children].forEach((b,i)=>b.classList.toggle('on',i==G));$('#title').textContent=['GebraVidra','Server','Realms'][G];$('#new').textContent=['+ New World','+ Add Server','Join by Code'][G]}
+window.openMenu=g=>{document.body.className='';snap=1;G=g||0;page=0;tabs();home();cam=[0,60,90]};
+function tabs(){$('#open').style.display=G?'':'none';$('#open').textContent=G==1?'Open Servers':'Open Realms';[...$('#tabs').children].forEach((b,i)=>b.classList.toggle('on',i==G));$('#title').textContent=['GebraVidra','Servers','Realms'][G];$('#new').textContent=['+ New World','+ Add Server','Join by Code'][G]}
 [...$('#tabs').children].forEach((b,i)=>b.onclick=()=>{if(i==G)return;G=i;page=0;sel=null;$('#card').style.display='none';tabs();build();cam=[cam[0]+40,cam[1]+20,cam[2]+40]});
 $('#q').oninput=()=>{page=0;sel=null;$('#card').style.display='none';build()};
-$('#new').onclick=()=>G==1?addServer():G==0?hub(1):select(sys[0]);$('#back').onclick=()=>G?goTab(0):close_();
-$('#srv').onclick=()=>goTab(1);$('#rlm').onclick=()=>goTab(2);const hub=v=>$('#hub').classList.toggle('on',!!v);
-$('#hb').onclick=()=>{hub(0);goTab(0)};$('#hc').onclick=()=>{hub(0);go('tap:create')};
-window.onerror=(m,u,l)=>{send('log:js '+String(m).replace(/#/g,'')+' @'+l)};
-let drag=null,zoom=1,pinch=0;const fingers=new Map();
-const lift=e=>{fingers.delete(e.pointerId);if(fingers.size<2)pinch=0};cv.onpointercancel=e=>{lift(e);drag=null};
-cv.onpointerdown=e=>{fingers.set(e.pointerId,e);if(fingers.size>1){drag=null;return}drag={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY};cv.setPointerCapture(e.pointerId)};
-cv.onpointermove=e=>{if(fingers.has(e.pointerId))fingers.set(e.pointerId,e);if(fingers.size==2){const[a,b]=[...fingers.values()],d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(pinch)zoom=Math.min(Math.max(2.5,(maxR()*2.2+10)/440),Math.max(.2,zoom*pinch/d));pinch=d;return}if(!drag||state!='idle')return;yaw-=(e.clientX-drag.x)*.006;pitch=Math.min(1.3,Math.max(.12,pitch+(e.clientY-drag.y)*.004));drag.x=e.clientX;drag.y=e.clientY};
-cv.onpointerup=e=>{lift(e);if(!drag)return;const moved=Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>14;drag=null;if(state=='ready'){state='spawn';t0=now;$('#msg').textContent='';return}if(moved||state!='idle')return;
-let best=null,bd=1e9;for(const s of sys){if(!s.sc)continue;const d=Math.hypot(e.clientX-s.sc[0],e.clientY-s.sc[1]);if(d<Math.max(30,s.sc[2]+12)&&d<bd){bd=d;best=s}}best?select(best):unselect()};
-const PTS=Array.from({length:220},(_,i)=>{const r=rng(i+3),d=[r()-.5,r()-.5,r()-.5],l=Math.hypot(...d);return{d:d.map(v=>v/l),r:r(),x:r()-.5,y:r()-.5}});
-let white;{const c=document.createElement('canvas');c.width=c.height=1;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,1,1);white=makeTex(c)}
-let last=0;
+$('#new').onclick=()=>G==1?addServer():G==0?go('tap:create'):select(sys[0]);$('#back').onclick=close_;$('#open').onclick=()=>{send(G==1?'tap:servers':'tap:realms');away()};
 function frame(ms){requestAnimationFrame(frame);if(document.body.className=='closed')return;now=ms/1000;const dt=Math.min(.05,now-last);last=now;
 const W=innerWidth,H=innerHeight,d=Math.min(devicePixelRatio,2);if(cv.width!=(W*d|0)){cv.width=W*d;cv.height=H*d}gl.viewport(0,0,cv.width,cv.height);
 gl.clearColor(.006,.008,.016,1);gl.clear(16640);const P=persp(.8,W/H),k=now-t0;
@@ -200,7 +185,7 @@ sys.forEach(s=>{if(s.star)return;if(s.r){if(state=='idle'&&s!==sel)s.a+=s.sp*dt*
 const space=state=='warp'||state=='ready'||state=='spawn',Z=[Math.min(440,Math.max(200,maxR()*2+60)),720,52][G]*zoom;
 let want=G==1?[Math.sin(yaw-.5)*Z*.6,Z*.55+(pitch-.55)*40,Math.cos(yaw-.5)*Z]:[Math.sin(yaw)*Math.cos(pitch)*Z,Math.sin(pitch)*Z,Math.cos(yaw)*Math.cos(pitch)*Z],at=[0,0,0];
 if(sel){const s=sel,a=s.r?s.a:yaw,dir=s.star?[0,0,1]:s.r?[-Math.sin(a)*.85+Math.cos(a)*-.3,.35,Math.cos(a)*.85+Math.sin(a)*-.3]:[Math.sin(a),.35,Math.cos(a)],dist=(state=='fly'&&k>.8?2.1:s.galaxy?2.4:s.sun?4:5)*s.size+4;want=s.pos.map((v,i)=>v+dir[i]*dist);at=s.pos}
-const e=1-Math.exp(-dt*(state=='fly'?2.4:3.5));cam=cam.map((v,i)=>v+(want[i]-v)*e);aim=aim.map((v,i)=>v+(at[i]-v)*e);
+const e=snap?1:1-Math.exp(-dt*(state=='fly'?2.4:8));snap=0;cam=cam.map((v,i)=>v+(want[i]-v)*e);aim=aim.map((v,i)=>v+(at[i]-v)*e);
 const eye=space?[0,0,30]:cam,V=look(eye,space?[0,0,0]:aim),VP=mul(P,V.v);gl.uniformMatrix4fv(U.VP,false,VP);gl.uniform3fv(U.L,space?[20,30,40]:G==0?[0,0,0]:[30,20,30]);gl.uniform3fv(U.E,eye);gl.uniform1f(U.T,now%628.3);
 const at3=(x,y,z)=>eye.map((v,i)=>v+V.x[i]*x+V.y[i]*y-V.z[i]*z),face=new Float32Array([...V.x,0,...V.y,0,...V.z,0,0,0,0,1]),hero=(x,y,z,s,...rot)=>chain(T(...at3(x,y,z)),face,...rot,T(0,0,0,s));
 const glow=(p,size,c)=>{gl.enable(3042);gl.blendFunc(770,1);gl.depthMask(false);draw(quadM,chain(T(...p),face,T(0,0,0,size)),{k:4,c});gl.depthMask(true);gl.disable(3042)};

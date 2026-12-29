@@ -112,7 +112,7 @@ void drawModel(int w, int h, float t) {
 
   if (gProg && gTex) {
     // pops in, then floats and sways gently; the front of the model faces -Z
-    const float in = std::min(1.f, t / 0.7f) - 1, pop = 1 + in * in * (2.7f * in + 1.7f);
+    const float in = std::min(1.f, t / 0.35f) - 1, pop = 1 + in * in * (2.7f * in + 1.7f);
     const float yaw = 3.14159265f + 0.22f * std::sin(t * 0.9f), c = std::cos(yaw), s = std::sin(yaw);
     const float cp = std::cos(0.12f), sp = std::sin(0.12f);
     const float m[9] = {c, sp * s, -cp * s, 0, cp, sp, s, -sp * c, cp * c};  // column major

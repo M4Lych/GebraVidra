@@ -108,6 +108,7 @@
   "anchor_from": "top_left",
   "anchor_to": "top_left",
   "layer": 1,
+  "$achievements_ignored|default": false,
   "variables": [
    {
     "requires": "$education_edition",

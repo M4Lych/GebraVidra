@@ -805,7 +805,7 @@
   "$pressed_button_name": "button.menu_profile"
  },
  "skin_viewer_panel": {
-  "type": "panel",
+  "type": "input_panel",
   "anchor_from": "bottom_middle",
   "anchor_to": "bottom_middle",
   "size": [
@@ -3492,7 +3492,7 @@
      "anchor_from": "bottom_right",
      "anchor_to": "bottom_right",
      "offset": [
-      100,
+      -4,
       "-13% + 18px"
      ],
      "controls": [

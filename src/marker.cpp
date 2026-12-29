@@ -93,12 +93,12 @@ int pollCreateButton(ButtonSpot &spot) {
 }
 
 bool startScreenOpen() { return gStart && nowMs() - gStart < 450; }
-bool worldScreenOpen() { return gWorlds && nowMs() - gWorlds < 450; }
+bool worldScreenOpen() { return gWorlds && nowMs() - gWorlds < 250; }
 void resetMarkers() { gPbo[0] = gPbo[1] = 0; }
 
 // Reads through a buffer object so the GPU is never stalled.
 void markerFrame(int w, int h) {
-  if (++gCount % 5 || w < kW || h < kH) return;
+  if (++gCount % 2 || w < kW || h < kH) return;
   if (gAsk) searchCreate(w, h);
   GLint readFbo = 0, pack = 0;
   glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFbo);

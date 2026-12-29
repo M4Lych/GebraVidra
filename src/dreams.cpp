@@ -28,8 +28,10 @@ JavaVM *gVm = nullptr;
 int gTimer = -1;
 jobject gActivity = nullptr, gDialog = nullptr, gWeb = nullptr;
 bool gEmbedded = false, gShown = false, gArmed = true, gReady = false;  // gReady: page script runs
-int gAway = 0;
-int64_t gPressAt = 0;  // when to press Create New World
+int64_t gPressAt = 0;  // when to press a control on the Play screen
+float gPressX = 0.5f, gPressY = 0.5f;  // share of the screen
+int64_t gBackAt = 0, gLinkAt = 0, gGone = 0;  // close the Play screen, then open the link
+std::string gLink;
 int64_t gCheckAt = 0;    // when to verify that the press worked
 std::string gLastTitle;
 std::mutex gPingLock;
@@ -185,7 +187,7 @@ std::string menuData() {
   return data.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
-void visible(JNIEnv *e, bool on) { run(e, gWeb, "setVisibility", "(I)V", on ? 0 : 8); }
+void visible(JNIEnv *e, bool on) { run(e, gWeb, "setVisibility", "(I)V", on ? 0 : 4); }
 
 void drop(JNIEnv *e) {
   if (gEmbedded && gWeb) {
@@ -306,6 +308,22 @@ void tapThread(float x, float y) {
   gVm->DetachCurrentThread();
 }
 
+// The game only loads a world or server after the Play screen is closed.
+void backThread() {
+  JNIEnv *e = nullptr;
+  if (gVm->AttachCurrentThread(&e, nullptr) != JNI_OK) return;
+  jclass inst = e->FindClass("android/app/Instrumentation");
+  jobject instrumentation = e->NewObject(inst, e->GetMethodID(inst, "<init>", "()V"));
+  e->CallVoidMethod(instrumentation, e->GetMethodID(inst, "sendKeyDownUpSync", "(I)V"), 4);  // BACK
+  if (!fine(e)) logLine("dreams: the back key was refused");
+  gVm->DetachCurrentThread();
+}
+void leaveThenLink(JNIEnv *e, const std::string &url) {
+  hide(e);
+  gLink = url;
+  gBackAt = nowMs() + 60;
+}
+
 // Surface pixels to screen pixels, then tap.
 bool press(JNIEnv *e, const ButtonSpot &spot) {
   jobject window = get(e, currentActivity(e), "getWindow", "()Landroid/view/Window;");
@@ -363,25 +381,28 @@ void command(JNIEnv *e, const std::string &c) {
   if (c == "ready") {
     gReady = true;
     feed(e);
+    if (!gShown) js(e, "document.body.className='closed'");
   } else if (c == "close") {
     hide(e);
   } else if (rest("play:", v)) {
-    hide(e);
-    link(e, "minecraft://?load=" + encode(e, v.substr(0, v.find('|'))));  // page stays up as loading show
+    leaveThenLink(e, "minecraft://?load=" + encode(e, v.substr(0, v.find('|'))));
   } else if (rest("server:", v)) {
     const size_t at = v.rfind(':');
-    hide(e);
     if (at != std::string::npos)
-      link(e, "minecraft://connect/?serverUrl=" + v.substr(0, at) + "&serverPort=" + v.substr(at + 1));
+      leaveThenLink(e, "minecraft://connect/?serverUrl=" + v.substr(0, at) + "&serverPort=" + v.substr(at + 1));
   } else if (c == "tap:create") {
     hide(e);  // the Play screen below holds one button, in the centre
-    gPressAt = nowMs() + 400;
+    gPressAt = nowMs() + 60;
+    gPressX = gPressY = 0.5f;
+  } else if (c == "tap:servers" || c == "tap:realms") {
+    hide(e);
+    gPressAt = nowMs() + 60;
+    gPressX = c == "tap:servers" ? 0.17f : 0.83f;
+    gPressY = 0.84f;
   } else if (rest("realm:", v)) {
-    hide(e);
-    link(e, "minecraft://acceptRealmInvite?inviteID=" + encode(e, v));
+    leaveThenLink(e, "minecraft://acceptRealmInvite?inviteID=" + encode(e, v));
   } else if (rest("add:", v)) {
-    hide(e);
-    link(e, "minecraft://?addExternalServer=" + encode(e, v));
+    leaveThenLink(e, "minecraft://?addExternalServer=" + encode(e, v));
   } else if (rest("ping:", v)) {
     std::thread(ping, v).detach();
   } else if (rest("config:", v)) {
@@ -392,22 +413,41 @@ void command(JNIEnv *e, const std::string &c) {
 void tick(JNIEnv *e) {
   if (gPressAt && nowMs() > gPressAt) {
     gPressAt = 0;
-    press(e, ButtonSpot{0.5f, 0.5f, 1.f, 1.f});
+    press(e, ButtonSpot{gPressX, gPressY, 1.f, 1.f});
+  }
+  if (gBackAt && nowMs() > gBackAt) {
+    gBackAt = 0;
+    std::thread(backThread).detach();
+    gLinkAt = nowMs() + 200;
+  }
+  if (gLinkAt && nowMs() > gLinkAt && gActivity) {
+    gLinkAt = 0;
+    link(e, gLink);
   }
   const bool world = settings().space && worldScreenOpen();
-  if (!gShown) {
-    gAway = world ? 0 : gAway + 1;
-    if (gAway > 4) gArmed = true;  // left the Play screen: open again next time
-    if (!world || !gArmed) return;
-  }
+  const bool preload = !gWeb && settings().space && startScreenOpen();
+  if (!gWeb && !world && !preload) return;
   jobject activity = currentActivity(e);
   if (gWeb && activity && !e->IsSameObject(activity, gActivity)) drop(e);
+  if (!gWeb) {  // built while the start screen is up, so it opens at once
+    if (!activity || !create(e, activity)) return;
+    if (gEmbedded) visible(e, false);
+  }
   if (!gShown) {
-    if (!activity || (!gWeb && !create(e, activity))) return;
-    show(e);
-    gArmed = false;
-    if (gReady) feed(e);  // fresh world list every time it opens
-    return;
+    if (world) gGone = 0;
+    else if (!gGone) gGone = nowMs();
+    else if (!gArmed && nowMs() - gGone > 300) {  // left the Play screen
+      gArmed = true;
+      if (gReady) {  // fresh world list, ready before it is needed
+        feed(e);
+        js(e, "document.body.className='closed'");
+      }
+    }
+    if (world && gArmed) {
+      show(e);
+      gArmed = false;
+      if (gReady) js(e, "snap=1;document.body.className=''");
+    }
   }
   std::string title = utf(e, get(e, gWeb, "getTitle", "()Ljava/lang/String;"));
   const size_t mark = title.rfind('#');
@@ -442,7 +482,7 @@ void startDreams(JavaVM *vm) {
   if (!vm || gTimer >= 0) return;
   gVm = vm;
   gTimer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
-  const itimerspec every{{0, 250000000}, {1, 0}};
+  const itimerspec every{{0, 50000000}, {1, 0}};
   timerfd_settime(gTimer, 0, &every, nullptr);
   if (gettid() == getpid()) return attach();
   // Views belong to the main thread: run attach() there once.

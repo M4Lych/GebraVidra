@@ -13,9 +13,9 @@
 
 namespace gvidra {
 namespace {
-constexpr int64_t kBurst = 600, kReveal = 650, kRipple = 420;
+constexpr int64_t kBurst = 250, kReveal = 250, kRipple = 420;
 constexpr float kVideoSeconds = 5.0f;  // how long the video stays
-constexpr float kWindowSeconds = 0.75f;  // the square window that opens afterwards
+constexpr float kWindowSeconds = 0.35f;  // the square window that opens afterwards
 std::atomic<bool> gActive{false};
 int64_t gOut = 0;  // GL thread
 std::atomic<int64_t> gReveal{0};
@@ -65,7 +65,7 @@ void drawIntroFrame(int w, int h, bool menuReady) {
   playSplash();
   const int64_t age = splashTime();
   const float video = splashFailed() ? 0.f : kVideoSeconds;  // no video: no still picture
-  const int64_t minimum = int64_t(video * 1000) + 4200;
+  const int64_t minimum = int64_t(video * 1000) + 1500;
   // leave once the menu is ready (or clearly never going to be recognised)
   if (!gOut && age >= minimum && (menuReady || age > 25000)) gOut = now;
   const float burst = gOut ? std::min(1.f, float(now - gOut) / kBurst) : 0.f;

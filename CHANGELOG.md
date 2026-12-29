@@ -1,5 +1,16 @@
 # GVidra changelog
 
+## 3.7.0 - 2026-12-29
+- Servers and Realms each open as their own vanilla screen; Back returns to the GebraVidra menu
+- Built from the game's own play_screen.json
+
+## 3.6.0 - 2026-12-29
+- Menu preloads on the start screen; shorter intro and transitions
+- Horizontal Worlds / Servers / Realms tabs are back; English only
+- Play and Join close the Play screen by themselves
+- Fixed pause and start screen UI errors and the clipped Hero Settings button
+- Saves the game's play_screen.json to Download/GVidra/logs
+
 ## 3.5.0 - 2026-12-29
 - Intro shows the glTF title (unchanged, small) over a new night background
 
