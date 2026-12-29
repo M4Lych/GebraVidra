@@ -522,14 +522,14 @@ void tick(JNIEnv *e) {
     link(e, gLink);
   }
   const bool world = settings().space && worldScreenOpen();
-  const bool title = settings().space && !world && startScreenOpen();
-  if (title) {
+  const bool isTitle = settings().space && !world && startScreenOpen();
+  if (isTitle) {
     if (!gPreloadSince) gPreloadSince = nowMs();
   } else {
     gPreloadSince = 0;
   }
   // Wait through the title's first animation frames before instantiating Android WebView.
-  const bool preload = !gWeb && title && gPreloadSince && nowMs() - gPreloadSince >= 320;
+  const bool preload = !gWeb && isTitle && gPreloadSince && nowMs() - gPreloadSince >= 320;
   if (!gWeb && !world && !preload) return;
   jobject activity = currentActivity(e);
   if (gWeb && activity && !e->IsSameObject(activity, gActivity)) drop(e);
@@ -559,9 +559,9 @@ void tick(JNIEnv *e) {
       js(e, "snap=1;openMenu(0)");
     }
   }
-  std::string title = utf(e, get(e, gWeb, "getTitle", "()Ljava/lang/String;"));
-  const size_t mark = title.rfind('#');
-  if (mark != std::string::npos && title != gLastTitle) {
+  std::string isTitle = utf(e, get(e, gWeb, "getTitle", "()Ljava/lang/String;"));
+  const size_t mark = isTitle.rfind('#');
+  if (mark != std::string::npos && isTitle != gLastTitle) {
     gLastTitle = title;
     command(e, title.substr(0, mark));
   }
