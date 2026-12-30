@@ -1,15 +1,17 @@
 #include "common.hpp"
 #include "dlc.hpp"
-#include "dreams.hpp"
-#include "gacha.hpp"
-#include "gamefiles.hpp"
+#include "embedded.hpp"
+#include "gamedata.hpp"
 #include "horizon.hpp"
 #include "intro.hpp"
 #include "platform.hpp"
-#include "splash.hpp"
+#include "dreams/game_state.hpp"
+#include "dreams/host.hpp"
 
 #include <android/log.h>
 #include <pl/Mod.hpp>
+#include <pl/ModMenu.hpp>
+#include <pl/ModMenuConfig.hpp>
 
 #include <cstdarg>
 #include <cstdio>
@@ -19,101 +21,115 @@
 namespace fs = std::filesystem;
 
 namespace gvidra {
-
 Settings &settings() { static Settings s; return s; }
 Frame &frame() { static Frame f; return f; }
-
 int64_t nowMs() {
   timespec t{};
   clock_gettime(CLOCK_MONOTONIC, &t);
   return int64_t(t.tv_sec) * 1000 + t.tv_nsec / 1000000;
 }
-
 namespace {
 std::mutex gLogLock;
 fs::path gLogFile;
-constexpr const char *kPublicLog = "/storage/emulated/0/Download/GVidra/logs/gvidra.log";
-}  // namespace
-
+}
 void setLogFile(const fs::path &path) {
   gLogFile = path;
   std::error_code ec;
   fs::create_directories(path.parent_path(), ec);
-  fs::create_directories(fs::path(kPublicLog).parent_path(), ec);
   std::ofstream(gLogFile, std::ios::trunc);
-  std::ofstream(kPublicLog, std::ios::trunc);
 }
-
 void logLine(const char *fmt, ...) {
   char buf[512];
   va_list args;
   va_start(args, fmt);
   vsnprintf(buf, sizeof buf, fmt, args);
   va_end(args);
-  __android_log_print(ANDROID_LOG_INFO, "GVidra", "%s", buf);
+  __android_log_print(ANDROID_LOG_INFO, "DreamsGVidra", "%s", buf);
   std::lock_guard g(gLogLock);
-  if (gLogFile.empty()) return;
-  std::ofstream(gLogFile, std::ios::app) << buf << '\n';
-  std::ofstream(kPublicLog, std::ios::app) << buf << '\n';
+  if (!gLogFile.empty()) std::ofstream(gLogFile, std::ios::app) << buf << '\n';
 }
-
 }  // namespace gvidra
 
-class GVidraMod {
+namespace {
+using pl::modmenu::ModuleBuilder;
+
+class DreamsGVidra {
 public:
-  static GVidraMod &instance() { static GVidraMod m; return m; }
-  GVidraMod() : mSelf(*ll::mod::NativeMod::current()) {}
+  static DreamsGVidra &instance() { static DreamsGVidra m; return m; }
+  DreamsGVidra() : mSelf(*ll::mod::NativeMod::current()) {}
 
   bool load() {
-    gvidra::setLogFile(mSelf.getModDir() / "logs" / "gvidra.log");
-    std::error_code ec;
-    for (const char *old : {"button_borderless_light.png", "button_borderless_lighthover.png",
-                            "button_borderless_lightpressed.png"}) {
-      const auto file = mSelf.getModDir() / "override" / "textures" / "ui" / old;
-      if (std::filesystem::remove(file, ec)) gvidra::logLine("removed old button skin %s", old);
-    }
-    gvidra::logLine("GebraVidra 3.7.1 (2026-12-29) - (c) 2026 M4Lych");
+    gvidra::setLogFile(mSelf.getModDir() / "logs" / "dreamsgvidra.log");
+    gvidra::logLine("DreamsGVidra 1.0.1 - GVidra (c) 2026 M4Lych, GPL-3.0");
     return true;
   }
   bool enable() {
+    const auto dir = mSelf.getModDir();
+    gvidra::extractBuiltin(dir);
     gvidra::setJavaVm(mSelf.getJavaVM());
-    const bool unstable = gvidra::startGuard(mSelf.getModDir());
-    gvidra::settings().safeMode = unstable;
-    gvidra::startLibrary(mSelf.getModDir(), mSelf.getId());
-    if (unstable) {
+    auto &s = gvidra::settings();
+    s.safeMode = gvidra::startGuard(dir);
+    gvidra::startLibrary(dir, mSelf.getId());  // loads config.json
+    if (s.safeMode) {
       gvidra::logLine("safe mode: the last two starts did not finish");
-      gvidra::settings().shader = false;  // for this session only
+      s.shader = false;
     } else {
-      auto &s = gvidra::settings();
+      std::string pack;
+      {
+        std::lock_guard g(s.textLock);
+        pack = s.pack;
+      }
+      gvidra::dlcApply(dir, pack, s.dlcNative);
       gvidra::applyViewDistance(gvidra::gameFolders(), s.viewChunks);
-      gvidra::installDlcContent(mSelf.getModDir(), gvidra::activePack());
-      gvidra::startGacha(mSelf.getModDir(), gvidra::activePack());
-      if (s.theme || s.noFog || s.space)
-        gvidra::installOverrides(mSelf.getModDir() / "override", gvidra::activePack(), s.theme);
+      gvidra::installOverrides(dir / "builtin" / "override", gvidra::activePack(), s.theme);
+      dreams::installStateHooks();
     }
     if (!gvidra::installHooks()) {
-      gvidra::logLine("video hook installation failed");
+      gvidra::logLine("render hook installation failed");
       gvidra::removeHooks();
-      return true;  // the start screen and settings still work
+      return true;
     }
-    gvidra::startDreams(mSelf.getJavaVM());
     gvidra::startTouch();
-    if (!unstable && gvidra::settings().loading) gvidra::beginIntro((mSelf.getModDir() / "splash_cache.mp4").string());
+    if (s.enabled && !gvidra::introClip().empty()) gvidra::beginIntro();
     gvidra::startPlayer(mSelf.getJavaVM());
+    dreams::startMenu(mSelf.getJavaVM(), dir);
+    registerModules();
     return true;
   }
   bool disable() {
-    gvidra::stopDreams();
+    pl::modmenu::unregisterModule("dreams.menu");
+    pl::modmenu::unregisterModule("dreams.transitions");
+    dreams::stopMenu();
+    gvidra::endIntro("mod disabled");
     gvidra::stopPlayer();
     gvidra::stopLibrary();
     gvidra::removeHooks();
-    gvidra::stopSplash();
     gvidra::removeOverrides();
     return true;
   }
 
 private:
+  void registerModules() {
+    ModuleBuilder("dreams.menu", "Dreams Menu")
+        .modId(mSelf.getId())
+        .description("Solar system menu. Matikan lalu nyalakan untuk membukanya.")
+        .defaultEnabled(true)
+        .hideInHudEditor()
+        .onToggle([](std::string_view, bool on) {
+          dreams::setMenuEnabled(on);
+          if (on) dreams::requestOpen();
+        })
+        .registerModule();
+    ModuleBuilder("dreams.transitions", "World Transitions")
+        .modId(mSelf.getId())
+        .description("Animasi masuk dan keluar world")
+        .defaultEnabled(true)
+        .hideInHudEditor()
+        .onToggle([](std::string_view, bool on) { dreams::setTransitions(on); })
+        .registerModule();
+  }
   ll::mod::NativeMod &mSelf;
 };
+}  // namespace
 
-PL_REGISTER_MOD(GVidraMod, GVidraMod::instance())
+PL_REGISTER_MOD(DreamsGVidra, DreamsGVidra::instance())

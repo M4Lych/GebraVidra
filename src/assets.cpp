@@ -1,13 +1,17 @@
 // Serves files from the mod's override/ folder in place of the matching
 // vanilla resource pack assets, so no separate .mcpack is needed.
 #include "common.hpp"
-#include "dlc.hpp"
+#include "theme.hpp"
 #include "horizon.hpp"
 
 #include <android/asset_manager.h>
 #include <nlohmann/json.hpp>
 #include <dlfcn.h>
 #include <pl/memory/Hook.hpp>
+#include <stb_image.h>
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STBI_WRITE_NO_STDIO
+#include <stb_image_write.h>
 
 #include <algorithm>
 #include <functional>
@@ -89,13 +93,13 @@ std::string merge(std::string_view game, const std::string &ours) {
   return base.dump();
 }
 
-// A tiny dot in the start screen's corner tells the renderer it is open (gacha).
-std::string addMarker(const std::string &text, const char *screen, int r, int g, int b) {
+// A tiny dot in the play screen's corner tells the renderer the menu is open.
+std::string addPlayMarker(const std::string &text) {
   auto j = nlohmann::ordered_json::parse(plain(text), nullptr, false, true);
   if (!j.is_object()) return text;
-  const nlohmann::ordered_json colour = {r / 255.0, g / 255.0, b / 255.0, 1.0};
+  const nlohmann::ordered_json colour = {19 / 255.0, 201 / 255.0, 87 / 255.0, 1.0};
   for (auto &[key, value] : j.items())
-    if (key.substr(0, key.find('@')) == screen && value.contains("controls")) {
+    if (key.substr(0, key.find('@')) == "play_screen_content" && value.contains("controls")) {
       value["controls"].push_back({{"gv_marker",
           {{"type", "custom"}, {"renderer", "gradient_renderer"}, {"color1", colour}, {"color2", colour},
            {"size", {4, 4}}, {"anchor_from", "top_left"}, {"anchor_to", "top_left"}, {"layer", 60}}}});
@@ -103,34 +107,6 @@ std::string addMarker(const std::string &text, const char *screen, int r, int g,
     }
   return text;
 }
-
-// One category per Play screen, built on the vanilla tabs:
-//  Worlds  only Create New World and Back (the GebraVidra menu sits on top)
-//  Realms / Servers  the game's own content; "Back" selects Worlds again
-// The two invisible toggles in the lower corners are tapped by dreams.cpp.
-const char *kPlayScreen = R"({
- "common_play_screen_panel": {"type": "panel", "size": ["100% - 16px", "100% - 12px"]},
- "close_navigation_tab": {"type": "panel", "size": [0, 0]},
- "default_tab_navigation_panel_layout@play.common_tab_navigation_panel_layout": {"controls": [
-  {"world_navigation_tab@play.world_navigation_tab": {"size": [100, "100%"], "$tab_text_name": "Back"}},
-  {"friends_navigation_tab@play.friends_navigation_tab": {"size": [0, "100%"], "visible": false}},
-  {"server_navigation_tab@play.server_navigation_tab": {"size": [0, "100%"], "visible": false}}
- ]},
- "worlds_tab_content_panel@play.common_tab_content_panel": {
-  "$visible_bind_toggle_source_control": "world_navigation_tab_toggle",
-  "controls": [
-  {"gv_to_servers@play.server_navigation_tab": {"$tab_view_binding_name": "gv_servers_toggle",
-    "size": ["30%", "25%"], "anchor_from": "bottom_left", "anchor_to": "bottom_left", "layer": 1}},
-  {"gv_to_realms@play.friends_navigation_tab": {"$tab_view_binding_name": "gv_realms_toggle",
-    "size": ["30%", "25%"], "anchor_from": "bottom_right", "anchor_to": "bottom_right", "layer": 1}},
-  {"gv_bg": {"type": "image", "texture": "textures/ui/White", "color": [0.02, 0.03, 0.08],
-    "size": ["100% + 40px", "100% + 80px"], "layer": 20}},
-  {"gv_create@common_buttons.light_text_button": {"size": [180, 32], "offset": [0, -13], "layer": 30,
-    "$button_text": "Create New World", "$pressed_button_name": "button.menu_local_world_create"}},
-  {"gv_back@common_buttons.light_text_button": {"size": [90, 32], "offset": [-150, -13], "layer": 30,
-    "$button_text": "Back", "$pressed_button_name": "button.menu_exit"}}
- ]}
-})";
 
 uint32_t u32(const char *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 void put32(std::string &s, size_t at, uint32_t v) { memcpy(s.data() + at, &v, 4); }
@@ -185,9 +161,7 @@ Data patchArchive(std::string_view in, const std::string &folder, bool fog = fal
     if (it == gUi.end()) it = gUi.find(name);
     if (it == gUi.end()) return false;
     content = merge(content, it->second);
-    if (name == "start_screen.json") content = addMarker(content, "start_screen_content", 201, 19, 140);
-    if (name == "play_screen.json" && settings().space)
-      content = addMarker(merge(content, kPlayScreen), "worlds_tab_content_panel", 19, 201, 87);
+    if (name == "play_screen.json") { content = addPlayMarker(content); logLine("play marker added"); }
     logLine("archive entry replaced: %s", name.c_str());
     return true;
   }, {});
@@ -369,11 +343,11 @@ void recolour(std::string &text) {
 
 bool installOverrides(const fs::path &folder, const fs::path &pack, bool theme) {
   gPalette = loadPalette(pack);
+  gUi.emplace("play_screen.json", "{}");  // the marker is needed even with the theme off
   if (theme) {
     readFolder(folder);
     if (settings().layouts) readFolder(folder.parent_path() / "layouts");
     std::error_code paletteCheck;
-    gUi.emplace("start_screen.json", "{}");  // so the marker is added even without an override
     if (!pack.empty()) {
       readFolder(pack / "override");
       if (fs::exists(pack / "theme.json", paletteCheck)) {
@@ -387,7 +361,6 @@ bool installOverrides(const fs::path &folder, const fs::path &pack, bool theme) 
       }
     }
   }
-  if (settings().space) gUi.emplace("play_screen.json", "{}");  // marker for the Dreams menu
   void *lib = dlopen("libandroid.so", RTLD_NOW);
   if (!lib) return false;
 #define HOOK(n, fn, orig) add(lib, n, reinterpret_cast<void *>(&fn), reinterpret_cast<void **>(&orig))

@@ -1,0 +1,9 @@
+{
+  "planetShape": "sphere",
+  "effects": 1,
+  "showLabels": true,
+  "orbitSpacing": 1,
+  "sunSize": 1,
+  "motionSpeed": 1,
+  "replaceVanillaScreens": true
+}

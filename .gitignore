@@ -1,7 +1,8 @@
 build/
-out/
 dist/
-*.log
+logs/
+*.so
+*.levipack
+*.zip
+__pycache__/
 *.pem
-!gvidra_public.pem
-*.jks

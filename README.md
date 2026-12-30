@@ -1,60 +1,58 @@
-# GVidra
+# DreamsGVidra
 
-Dungeons style menus, video backgrounds and DLC for Minecraft Bedrock on
-Android, loaded by [LeviLauncher](https://levimc.org). By **M4Lych**.
-Community: https://discord.gg/YJscqJknMZ
+Dreams Menu + GVidra dalam satu native mod LeviLauncher (Android, arm64-v8a).
 
-Version 3.2.0 (2026-12-28), arm64 only. Not an official Minecraft product.
-
-## Features
-- Native opening animation
-- Space Play screen (Dreams Menu): worlds as planets, servers, Realms
-- Video or photo main menu background with playlist
-- Dungeons style UI (merged over the game's JSON UI)
-- DLC: themes, gacha, packs, worlds, servers
-- World colour filter, distance fog removal, view distance setting
-- Safe mode after two starts that did not finish
-
-## Install
-Import `GVidra-x.y.z.levipack` in LeviLauncher. For screens that use Ore UI,
-install ForceCloseOreUI by QYCottage as a separate mod next to GVidra.
+## Status
+Source ini **belum pernah dibuild dengan NDK maupun diuji di perangkat**. Build pertama lewat GitHub Actions.
 
 ## Build
-GitHub: every push builds the package; download it from the run's **Artifacts**
-(Actions tab). To sign it, add the private key as repository secret
-`GVIDRA_SIGNING_KEY`.
+Push ke GitHub, buka tab **Actions**, unduh artifact `DreamsGVidra` (berisi `.levipack` dan contoh DLC).
 
-Locally (Linux, NDK r27 or newer, CMake, Ninja):
+## Sebelum build: aset Anda
+Source GVidra 2.8.0 tidak menyertakan video dan tekstur. Salin dari instalasi lama:
 
-    export ANDROID_NDK=/path/to/ndk
-    tools/build.sh && tools/package.sh
-
-## Layout
-| path | content |
+| Dari | Ke |
 |---|---|
-| `src/` | native code |
-| `override/`, `layouts/` | UI JSON merged over the game's UI |
-| `config/` | config schema |
-| `examples/dlc/` | sample DLC |
-| `tools/` | build, package, sign, verify |
+| `assets/video/loading.mp4` | `assets/video/loading.mp4` |
+| `assets/video/menu/*`, `assets/image/*` | folder yang sama |
+| `override/textures/` | `assets/override/textures/` |
 
-## Making a DLC
-A `.zip` (Mod Menu > GVidra > DLC > Install). Data only, no native code.
+Semua isi `assets/` ditanam ke dalam `.so`.
 
-    dlc.json                {"name", "author", "version"}
-    theme.json              {"palette": [[r,g,b] x 5]}
-    assets/video/menu/      menu videos
-    assets/image/           menu photos
-    override/ui/            UI JSON
-    gacha.json, gacha/      {"title", "items": [{"name","rarity","weight","image"}]}
-    content/resource_packs/<pack>/    enabled globally
-    content/behavior_packs/<pack>/    turn on per world
-    content/skin_packs/<pack>/
-    content/worlds/<world>/           copied once, never overwritten
-    content/servers.txt               name:address:port per line
+## Instalasi
+1. Hapus mod Dreams Menu dan GVidra lama.
+2. Impor `.levipack`.
+3. Pasang ForceCloseOreUI (QYCottage) sebagai mod terpisah, jalankan game sekali, lalu nyalakan
+   Mod Menu > GVidra > Interface > **Matikan Ore UI** dan restart.
 
-Rarities: common, rare, epic, legendary. Only ship art you have the right to use.
+## Cara kerja
+- Dreams Menu terbuka saat layar Play muncul (JSON UI; Ore UI lewat hook rute di 1.26.71), saat keluar dari world, atau dari Mod Menu.
+- Cek `logs/dreamsgvidra.log`: `state hooks: 1` berarti hook terpasang.
+- Deteksi masuk/keluar world memakai hook DreamsMenuPE yang **hanya aktif di 1.26.71**
+  (build id `fe42af05...`). Di versi lain hook dilewati: menu tetap jalan, tetapi animasi keluar world tidak ada.
+- Loading screen memakai `assets/video/loading.mp4` bawaan dan tidak bisa diganti lewat menu.
+- Render distance ditulis ke `options.txt` saat start; game bisa membatasinya sesuai perangkat.
 
-## License
-GPL-3.0 with an attribution term, see `LICENSE` and `NOTICE`. UI JSON under
-`override/` and `layouts/` derives from Mojang's files and stays Mojang's.
+## DLC
+Zip (isi langsung di root, tanpa folder pembungkus), nama zip = id DLC. Impor lewat
+Mod Menu > GVidra > DLC, pilih sebagai Active DLC, lalu restart.
+
+| Isi | Fungsi |
+|---|---|
+| `dlc.json` | nama, versi, pembuat |
+| `theme.json` | palet 5 warna |
+| `override/ui`, `override/textures` | ubah JSON UI dan tekstur |
+| `assets/video/menu`, `assets/image` | background |
+| `menu/menu.js`, `menu/menu.css` | fitur baru di Dreams Menu (contoh: gacha) |
+| `resource_packs`, `behavior_packs`, `skin_packs`, `world_templates` | satu folder per pack |
+| `worlds/` | world baru (tidak pernah ditimpa atau dihapus) |
+| `servers.txt` | `Nama|host:port` per baris |
+| `native/arm64-v8a/*.so` | plugin native, ekspor `dreams_dlc_init` (lihat `src/dlc.hpp`) |
+
+Behavior pack/addon tetap perlu diaktifkan per world. Native DLC mati secara bawaan karena
+menjalankan kode apa pun di dalam game; nyalakan hanya untuk DLC yang Anda percaya.
+
+## Lisensi
+GPL-3.0 (lihat `LICENSE`, `NOTICE`). Berbasis GVidra oleh M4Lych. Berkas di `assets/override/ui`
+dan `assets/layouts` diturunkan dari UI Mojang dan tetap milik Mojang.
+Jangan commit JSON UI vanilla utuh (`ui_file.zip`).

@@ -2,6 +2,7 @@
 // when possible, CPU YUV conversion as fallback. Pictures use stb_image.
 // Audio: a plain android.media.MediaPlayer on the same file.
 #include "common.hpp"
+#include "intro.hpp"
 
 #include <fcntl.h>
 #include <media/NdkImageReader.h>
@@ -282,7 +283,7 @@ Result playVideo(const fs::path &file, uint32_t revision, bool advance, Sound &s
       continue;
     }
     const float speed = std::clamp(s.speed.load(), 0.25f, 2.0f);
-    sound.update(file, active && s.sound, s.volume / 100.0f, speed);
+    sound.update(file, active && (introActive() ? s.loadingSound.load() : s.sound.load()), s.volume / 100.0f, speed);
 
     ssize_t in = AMediaCodec_dequeueInputBuffer(codec, 1000);
     if (in >= 0) {
@@ -408,6 +409,18 @@ void run(JavaVM *vm) {
   while (gRun) {
     reloadConfigIfChanged();
     const uint32_t revision = settings().revision;
+    if (introActive()) {
+      const fs::path clip = introClip();
+      if (clip.empty()) { endIntro("no video"); continue; }
+      Sound sound(env);
+      const Result r = playVideo(clip, revision, true, sound);
+      if (r == Result::Failed) endIntro("could not play");
+      if (r == Result::Next) {  // hold the last picture until the menu is ready
+        introVideoFinished();
+        while (gRun && introActive()) sleepMs(50);
+      }
+      continue;
+    }
     const auto clips = playlist();
     if (clips.empty()) {
       for (int i = 0; i < 40 && stillWanted(revision); ++i) { sleepMs(50); reloadConfigIfChanged(); }

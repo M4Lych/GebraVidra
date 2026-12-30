@@ -9,6 +9,11 @@
       "default": "",
       "title": "Show only this file"
     },
+    "theme_pack": {
+      "type": "string",
+      "default": "",
+      "title": "Active theme pack folder"
+    },
     "queue": {
       "type": "object",
       "title": "Playlist",
@@ -142,12 +147,28 @@
           "default": false,
           "title": "Menu video sound"
         },
+        "loading": {
+          "type": "boolean",
+          "default": true,
+          "title": "Loading video sound"
+        },
         "level": {
           "type": "integer",
           "default": 50,
           "minimum": 0,
           "maximum": 100,
           "title": "Volume"
+        }
+      }
+    },
+    "loading": {
+      "type": "object",
+      "title": "Loading screen",
+      "properties": {
+        "active": {
+          "type": "boolean",
+          "default": true,
+          "title": "Loading video"
         }
       }
     },
@@ -263,39 +284,14 @@
         }
       }
     },
-    "intro": {
-      "type": "object",
-      "title": "Intro",
-      "properties": {
-        "active": {
-          "type": "boolean",
-          "default": true,
-          "title": "Opening animation"
-        }
-      }
-    },
     "dlc": {
-      "type": "string",
-      "default": "",
-      "title": "Active DLC folder"
-    },
-    "worlds": {
       "type": "object",
-      "title": "World screen",
+      "title": "DLC",
       "properties": {
-        "space": {
+        "allow_native": {
           "type": "boolean",
-          "default": true,
-          "title": "Space world screen"
-        },
-        "planet": {
-          "type": "string",
-          "enum": [
-            "sphere",
-            "cube"
-          ],
-          "default": "sphere",
-          "title": "Planet shape"
+          "title": "Izinkan native DLC (.so)",
+          "default": false
         }
       }
     }
