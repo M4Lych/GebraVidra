@@ -1,8 +1,0 @@
-build/
-dist/
-logs/
-*.so
-*.levipack
-*.zip
-__pycache__/
-*.pem

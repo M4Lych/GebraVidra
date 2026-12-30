@@ -1,58 +1,30 @@
-# DreamsGVidra
+# GVidra (GebrVidra) 5.0.0-a1 — by M4Lych
 
-Dreams Menu + GVidra dalam satu native mod LeviLauncher (Android, arm64-v8a).
+Mission-control style play menu for LeviLauncher (Android arm64), for Minecraft Bedrock 26.71.x.
+**Alpha: syntax-checked against stub headers only; not yet built with the NDK or tested on a device.**
 
-## Status
-Source ini **belum pernah dibuild dengan NDK maupun diuji di perangkat**. Build pertama lewat GitHub Actions.
-
-## Build
-Push ke GitHub, buka tab **Actions**, unduh artifact `DreamsGVidra` (berisi `.levipack` dan contoh DLC).
-
-## Sebelum build: aset Anda
-Source GVidra 2.8.0 tidak menyertakan video dan tekstur. Salin dari instalasi lama:
-
-| Dari | Ke |
+| Tab | Content |
 |---|---|
-| `assets/video/loading.mp4` | `assets/video/loading.mp4` |
-| `assets/video/menu/*`, `assets/image/*` | folder yang sama |
-| `override/textures/` | `assets/override/textures/` |
+| Worlds | Solar system. Local worlds orbit the sun; tap the sun to create a new world |
+| Servers | One galaxy; saved servers are stars. Add server at the bottom |
+| Realms | Black hole. Realm codes joined through GVidra are saved and orbit as meteorites |
 
-Semua isi `assets/` ditanam ke dalam `.so`.
+Controls: drag to pan, pinch to zoom (or - / + / RESET), CUBE / SPHERE toggle.
 
-## Instalasi
-1. Hapus mod Dreams Menu dan GVidra lama.
-2. Impor `.levipack`.
-3. Pasang ForceCloseOreUI (QYCottage) sebagai mod terpisah, jalankan game sekali, lalu nyalakan
-   Mod Menu > GVidra > Interface > **Matikan Ore UI** dan restart.
+Limits: friend worlds have no data source yet (none are drawn). Meteorites are saved invite codes,
+not a live "Realm is online" status. The `/create-new-world` route is unverified.
 
-## Cara kerja
-- Dreams Menu terbuka saat layar Play muncul (JSON UI; Ore UI lewat hook rute di 1.26.71), saat keluar dari world, atau dari Mod Menu.
-- Cek `logs/dreamsgvidra.log`: `state hooks: 1` berarti hook terpasang.
-- Deteksi masuk/keluar world memakai hook DreamsMenuPE yang **hanya aktif di 1.26.71**
-  (build id `fe42af05...`). Di versi lain hook dilewati: menu tetap jalan, tetapi animasi keluar world tidak ada.
-- Loading screen memakai `assets/video/loading.mp4` bawaan dan tidak bisa diganti lewat menu.
-- Render distance ditulis ke `options.txt` saat start; game bisa membatasinya sesuai perangkat.
+Preview: `tests/preview_host.cpp` dumps frames and `tests/preview.py` renders them with the mod's GLSL.
 
-## DLC
-Zip (isi langsung di root, tanpa folder pembungkus), nama zip = id DLC. Impor lewat
-Mod Menu > GVidra > DLC, pilih sebagai Active DLC, lalu restart.
+## Build (GitHub Actions)
+1. Create a GitHub repository and upload this folder, keeping `.github/workflows/build.yml`.
+2. Actions → Build GVidra → Run workflow.
+3. Download the `GVidra-levipack` artifact, unzip it and import `GVidra.levipack` in LeviLauncher.
 
-| Isi | Fungsi |
-|---|---|
-| `dlc.json` | nama, versi, pembuat |
-| `theme.json` | palet 5 warna |
-| `override/ui`, `override/textures` | ubah JSON UI dan tekstur |
-| `assets/video/menu`, `assets/image` | background |
-| `menu/menu.js`, `menu/menu.css` | fitur baru di Dreams Menu (contoh: gacha) |
-| `resource_packs`, `behavior_packs`, `skin_packs`, `world_templates` | satu folder per pack |
-| `worlds/` | world baru (tidak pernah ditimpa atau dihapus) |
-| `servers.txt` | `Nama|host:port` per baris |
-| `native/arm64-v8a/*.so` | plugin native, ekspor `dreams_dlc_init` (lihat `src/dlc.hpp`) |
+## Version notes
+In-world hiding, New World and Realms routing use offsets for build `fe42af0577971740c92ff18cd32978ef4287d824`.
+On other builds they are skipped: the menu overlay just closes, and the GVIDRA button stays visible in game.
 
-Behavior pack/addon tetap perlu diaktifkan per world. Native DLC mati secara bawaan karena
-menjalankan kode apa pun di dalam game; nyalakan hanya untuk DLC yang Anda percaya.
-
-## Lisensi
-GPL-3.0 (lihat `LICENSE`, `NOTICE`). Berbasis GVidra oleh M4Lych. Berkas di `assets/override/ui`
-dan `assets/layouts` diturunkan dari UI Mojang dan tetap milik Mojang.
-Jangan commit JSON UI vanilla utuh (`ui_file.zip`).
+## Credits
+URI dispatch approach, build-ID gate and offsets come from DreamsMenuPE by Lavish Thakur (MIT).
+`third_party/stb_truetype.h` by Sean Barrett (public domain / MIT).

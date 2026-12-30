@@ -1,3 +1,0 @@
-src/dreams/Offsets2671.* and the world-state hooks in game_state.cpp come from
-DreamsMenuPE v1.3.0 by Lavish Thakur, published by its author as MIT licensed
-(see the DreamsMenuPE README). Keep this credit.

@@ -1,12 +1,10 @@
 {
   "type": "preload-native",
-  "name": "DreamsGVidra",
-  "author": "Dreams (berbasis GVidra oleh M4Lych)",
-  "version": "1.0.1",
-  "description": "Dreams Menu + GVidra dalam satu native mod: menu tata surya, video background, tema, dan DLC.",
-  "entry": "libdreamsgvidra.so",
-  "icon": "icon.png",
+  "name": "GVidra",
+  "author": "M4Lych",
+  "version": "5.0.0-a1",
+  "entry": "libgvidra.so",
   "minecraft_versions": [],
-  "overwrite_files": ["icon.png"],
+  "overwrite_files": [],
   "overwrite_folders": []
 }
